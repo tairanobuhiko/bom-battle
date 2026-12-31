@@ -1,11 +1,13 @@
 import type { LobbyMember, ServerMessage } from "../shared/protocol";
 import { CONFIG } from "../shared/config";
+import { attachControls } from "./controls";
 import { connectRoom, roomExists, type ConnStatus } from "./net";
+import { drawRound } from "./render";
 import {
   currentScreen, fillTexts, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage, showNameScreen,
   showOverlay, showScreen,
 } from "./screens";
-import { championText, parseRoomPath, roundResultText, TEXT } from "./text";
+import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT } from "./text";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
 type State = Extract<ServerMessage, { t: "state" }>;
@@ -18,6 +20,7 @@ export const app = {
   selfId: null as string | null,
   lobby: null as Lobby | null,
   lastState: null as State | null,
+  lastStateAt: 0,
   conn: null as ReturnType<typeof connectRoom> | null,
 };
 
@@ -25,6 +28,58 @@ const $ = (id: string) => document.getElementById(id)!;
 const members = (): LobbyMember[] => app.lobby?.members ?? [];
 const names = () => Object.fromEntries(members().map((m) => [m.playerId, m.name]));
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+
+// ---- 盤面の描画 ----
+
+const board = document.getElementById("board") as HTMLCanvasElement;
+const ctx = board.getContext("2d")!;
+let tilePx = 24;
+
+/** 盤面は画面の幅いっぱいに描く */
+function resizeBoard(): void {
+  tilePx = Math.floor(Math.min(window.innerWidth - 16, 520) / CONFIG.BOARD_W);
+  const dpr = window.devicePixelRatio || 1;
+  board.style.width = `${tilePx * CONFIG.BOARD_W}px`;
+  board.style.height = `${tilePx * CONFIG.BOARD_H}px`;
+  board.width = tilePx * CONFIG.BOARD_W * dpr;
+  board.height = tilePx * CONFIG.BOARD_H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function frame(now: number): void {
+  const st = app.lastState;
+  if (currentScreen() === "game" && st) {
+    const colors = Object.fromEntries(members().map((m) => [m.playerId, SLOT_COLORS[m.slot]]));
+    drawRound(ctx, st.round, { selfId: app.selfId, tilePx, nowMs: now, sinceMs: now - app.lastStateAt, colors });
+    const me = st.round.players.find((p) => p.id === app.selfId);
+    $("outmsg").hidden = !me || me.alive || st.phase !== "playing";
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---- 試合中は画面を消さない（使えない端末では何もしない） ----
+
+let wakeLock: { release(): Promise<void> } | null = null;
+async function keepAwake(on: boolean): Promise<void> {
+  try {
+    if (on && !wakeLock) {
+      const nav = navigator as Navigator & { wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> } };
+      wakeLock = (await nav.wakeLock?.request("screen")) ?? null;
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch {
+    wakeLock = null;
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  // 画面に戻ったとき、もう一度頼む（裏に回ると外れるため）
+  if (document.visibilityState === "visible" && currentScreen() === "game") {
+    wakeLock = null;
+    void keepAwake(true);
+  }
+});
 
 function toTop(message: string | null): void {
   app.conn?.close();
@@ -55,14 +110,20 @@ function onMessage(m: ServerMessage): void {
       app.lobby = m;
       renderLobby(m, app.selfId, () => app.conn?.send({ t: "start" }));
       // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときなど）、ロビーへ
-      if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) showScreen("lobby");
+      if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {
+        void keepAwake(false);
+        showScreen("lobby");
+      }
       return;
     case "state":
       app.lastState = m;
+      app.lastStateAt = performance.now();
       // 次の試合が始まったら、結果の画面からでもゲーム画面に切り替える
       if (m.phase !== "finished" && currentScreen() !== "game") {
         showOverlay(null);
         showScreen("game");
+        resizeBoard();
+        void keepAwake(true);
       }
       renderHud(members(), m.scores, m.round.elapsedMs);
       return;
@@ -74,6 +135,7 @@ function onMessage(m: ServerMessage): void {
     case "matchEnd":
       clearTimeout(overlayTimer);
       showOverlay(null);
+      void keepAwake(false);
       renderMatchResult(championText(names()[m.championId] ?? ""), members(), m.scores);
       return;
     case "error":
@@ -113,6 +175,16 @@ function init(): void {
   $("btn-cancel").onclick = () => toTop(null);
   $("btn-go").onclick = () => void onGo();
   $("btn-back").onclick = () => showScreen("lobby");
+
+  attachControls({
+    dpad: $("dpad"),
+    bombButton: $("btn-bomb"),
+    onDir: (dir) => app.conn?.send({ t: "input", dir }),
+    onBomb: () => app.conn?.send({ t: "bomb" }),
+  });
+  window.addEventListener("resize", resizeBoard);
+  resizeBoard();
+  requestAnimationFrame(frame);
 
   // /r/1234 で開いたら、番号が入った状態で名前の画面に進む
   const code = parseRoomPath(location.pathname);
