@@ -1,0 +1,63 @@
+import { CONFIG } from "../shared/config";
+import { createRound } from "./board";
+import { tickRound } from "./round";
+import type { PlayerInput, RoundResult, RoundState } from "./types";
+
+export interface MatchState {
+  playerIds: string[];
+  scores: Record<string, number>;
+  round: RoundState;
+  roundNo: number;
+  phase: "playing" | "roundResult" | "finished";
+  resultMs: number;
+  championId: string | null;
+}
+
+export type MatchEvent =
+  | { type: "roundEnd"; result: RoundResult; scores: Record<string, number> }
+  | { type: "matchEnd"; championId: string; scores: Record<string, number> };
+
+export function createMatch(playerIds: string[], rng: () => number): MatchState {
+  return {
+    playerIds,
+    scores: Object.fromEntries(playerIds.map((id) => [id, 0])),
+    round: createRound(playerIds, rng),
+    roundNo: 1,
+    phase: "playing",
+    resultMs: 0,
+    championId: null,
+  };
+}
+
+export function tickMatch(m: MatchState, inputs: Record<string, PlayerInput>, rng: () => number): MatchEvent[] {
+  if (m.phase === "finished") return [];
+
+  if (m.phase === "roundResult") {
+    // 結果を出している間はラウンドを進めない
+    m.resultMs += CONFIG.TICK_MS;
+    if (m.resultMs >= CONFIG.ROUND_RESULT_MS) {
+      m.round = createRound(m.playerIds, rng);
+      m.roundNo += 1;
+      m.phase = "playing";
+      m.resultMs = 0;
+    }
+    return [];
+  }
+
+  tickRound(m.round, inputs);
+  const result = m.round.result;
+  if (!result) return [];
+
+  if (result.kind === "win") m.scores[result.winnerId] += 1;
+  const events: MatchEvent[] = [{ type: "roundEnd", result, scores: { ...m.scores } }];
+  const champion = m.playerIds.find((id) => m.scores[id] >= CONFIG.MATCH_WINS);
+  if (champion) {
+    m.championId = champion;
+    m.phase = "finished";
+    events.push({ type: "matchEnd", championId: champion, scores: { ...m.scores } });
+  } else {
+    m.phase = "roundResult";
+    m.resultMs = 0;
+  }
+  return events;
+}
