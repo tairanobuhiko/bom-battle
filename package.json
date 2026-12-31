@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
+    "build:client": "esbuild src/client/main.ts --bundle --format=esm --target=es2022 --outfile=public/app.js",
+    "dev": "npm run build:client && wrangler dev --ip 0.0.0.0"
   },
   "repository": {
     "type": "git",
@@ -18,7 +20,9 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",
     "@cloudflare/workers-types": "^5.20261229.1",
+    "@types/qrcode": "^1.5.6",
     "esbuild": "^0.28.2",
+    "qrcode": "^1.5.4",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",
     "wrangler": "^4.177.0"
