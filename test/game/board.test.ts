@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { createRound } from "../../src/game/board";
+import { mulberry32 } from "../../src/game/rng";
+import type { RoundState } from "../../src/game/types";
+
+const at = (s: RoundState, x: number, y: number) => s.tiles[y * s.width + x];
+const never = () => 0.99; // ブロックもアイテムも置かない
+const always = () => 0; // 置けるマスすべてにブロックと bomb のアイテム
+
+describe("盤面の生成", () => {
+  it("横15マス、縦13マスで、外周は壁", () => {
+    const s = createRound(["a", "b"], never);
+    expect([s.width, s.height, s.tiles.length]).toEqual([15, 13, 195]);
+    for (let x = 0; x < 15; x++) expect([at(s, x, 0), at(s, x, 12)]).toEqual(["wall", "wall"]);
+    for (let y = 0; y < 13; y++) expect([at(s, 0, y), at(s, 14, y)]).toEqual(["wall", "wall"]);
+  });
+
+  it("内側の偶数・偶数のマスは柱", () => {
+    const s = createRound(["a", "b"], never);
+    expect([at(s, 2, 2), at(s, 12, 10), at(s, 1, 1), at(s, 3, 2)]).toEqual(["wall", "wall", "floor", "floor"]);
+  });
+
+  it("4人は内側の四すみから始まり、最初の値を持つ", () => {
+    const s = createRound(["a", "b", "c", "d"], never);
+    expect(s.players.map((p) => [p.id, p.slot, p.x, p.y])).toEqual([
+      ["a", 0, 1, 1], ["b", 1, 13, 1], ["c", 2, 1, 11], ["d", 3, 13, 11],
+    ]);
+    expect(s.players[0]).toMatchObject({ alive: true, move: null, maxBombs: 1, fire: 2, speedLevel: 0 });
+  });
+
+  it("2人でも四すみ全部のスタート位置と隣の2マスは空いている", () => {
+    const s = createRound(["a", "b"], always);
+    const safe = [[1, 1], [2, 1], [1, 2], [13, 1], [12, 1], [13, 2], [1, 11], [2, 11], [1, 10], [13, 11], [12, 11], [13, 10]];
+    for (const [x, y] of safe) expect(at(s, x, y)).toBe("floor");
+  });
+
+  it("残りの床はブロックになり、ブロックの下にアイテムが隠れる", () => {
+    const s = createRound(["a", "b"], always);
+    expect(s.tiles.filter((t) => t === "block").length).toBe(101); // 内側143 - 柱30 - 空けるマス12
+    expect(Object.keys(s.hiddenItems).length).toBe(101);
+    expect(Object.values(s.hiddenItems).every((k) => k === "bomb")).toBe(true);
+    expect(s.items).toEqual([]);
+  });
+
+  it("同じ種の乱数なら同じ盤面になる", () => {
+    expect(createRound(["a", "b"], mulberry32(7)).tiles).toEqual(createRound(["a", "b"], mulberry32(7)).tiles);
+  });
+});
