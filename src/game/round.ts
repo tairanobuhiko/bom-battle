@@ -1,0 +1,56 @@
+import { CONFIG } from "../shared/config";
+import { placeBombs, updateBombs } from "./bombs";
+import { currentTile, stepMovement } from "./movement";
+import { closeDueRings, warningRing } from "./rings";
+import type { PlayerInput, RoundState } from "./types";
+
+export type PublicRound = Omit<RoundState, "hiddenItems"> & { warningRing: number | null };
+
+function pickupItems(s: RoundState): void {
+  for (const p of s.players) {
+    if (!p.alive) continue;
+    const { x, y } = currentTile(p);
+    const i = s.items.findIndex((it) => it.x === x && it.y === y);
+    if (i < 0) continue;
+    const kind = s.items[i].kind;
+    s.items.splice(i, 1);
+    if (kind === "bomb") p.maxBombs = Math.min(p.maxBombs + 1, CONFIG.MAX_BOMBS);
+    if (kind === "fire") p.fire = Math.min(p.fire + 1, CONFIG.MAX_FIRE);
+    if (kind === "speed") p.speedLevel = Math.min(p.speedLevel + 1, CONFIG.MAX_SPEED_LEVEL);
+  }
+}
+
+function knockOut(s: RoundState): void {
+  for (const p of s.players) {
+    if (!p.alive) continue;
+    const { x, y } = currentTile(p);
+    const onBlast = s.blasts.some((b) => b.x === x && b.y === y);
+    if (onBlast || s.tiles[y * s.width + x] === "wall") p.alive = false;
+  }
+}
+
+function decide(s: RoundState): void {
+  const alive = s.players.filter((p) => p.alive);
+  if (alive.length === 1) s.result = { kind: "win", winnerId: alive[0].id };
+  else if (alive.length === 0) s.result = { kind: "draw" };
+  else if (s.elapsedMs >= CONFIG.DRAW_MS) s.result = { kind: "draw" };
+}
+
+/** 1回の更新。入力の出どころ（スマホか CPU か）は区別しない */
+export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>): void {
+  if (s.result) return;
+  placeBombs(s, inputs);
+  stepMovement(s, inputs);
+  pickupItems(s);
+  updateBombs(s);
+  s.elapsedMs += CONFIG.TICK_MS;
+  closeDueRings(s);
+  knockOut(s);
+  decide(s);
+}
+
+/** スマホに送る状態。隠れたアイテムは入れない */
+export function toPublicRound(s: RoundState): PublicRound {
+  const { hiddenItems: _hidden, ...rest } = s;
+  return { ...rest, warningRing: warningRing(s) };
+}
