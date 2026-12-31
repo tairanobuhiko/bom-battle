@@ -1,0 +1,272 @@
+import { DurableObject } from "cloudflare:workers";
+import { createMatch, tickMatch, type MatchState } from "../game/match";
+import { mulberry32 } from "../game/rng";
+import { toPublicRound } from "../game/round";
+import type { Dir, PlayerInput } from "../game/types";
+import { CONFIG } from "../shared/config";
+import type { ClientMessage, LobbyMember, ServerMessage } from "../shared/protocol";
+import type { Env } from "./env";
+import { canStart, hostOf, joinLobby, normalizeName, type Member } from "./lobby";
+
+/** 接続ごとに持たせる情報。休止から起きても、ここから参加者を作り直せる */
+interface Attachment {
+  code: string;
+  member: Member | null;
+}
+
+const DIRS: readonly (Dir | null)[] = ["up", "down", "left", "right", null];
+const WS_PATH = /^\/api\/rooms\/(\d{4})\/ws$/;
+
+/** 部屋サーバー。部屋番号ごとに1つ動き、当たり判定と勝ち負けをすべて決める */
+export class Room extends DurableObject<Env> {
+  private match: MatchState | null = null;
+  /** 試合に出ている人（切れている人も含む） */
+  private participants: Member[] = [];
+  private inputs: Record<string, PlayerInput> = {};
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private rng = mulberry32(crypto.getRandomValues(new Uint32Array(1))[0]);
+
+  /** テスト用: 試合の繰り返しが動いているか */
+  isTicking(): boolean {
+    return this.timer !== null;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/claim") return Response.json({ free: this.ctx.getWebSockets().length === 0 });
+    if (url.pathname === "/exists") {
+      return this.joined().length > 0 ? Response.json({ exists: true }) : Response.json({ error: "not_found" }, { status: 404 });
+    }
+
+    const m = url.pathname.match(WS_PATH);
+    if (!m || request.headers.get("Upgrade") !== "websocket") return new Response("not found", { status: 404 });
+    // 作った人以外は、誰もいない部屋に入れない（間違った番号で1人きりの部屋ができないように）
+    if (url.searchParams.get("create") !== "1" && this.joined().length === 0) {
+      return Response.json({ error: "not_found" }, { status: 404 });
+    }
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ code: m[1], member: null } satisfies Attachment);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const msg = parseMessage(message);
+    if (!msg) return this.send(ws, { t: "error", reason: "bad_message" });
+    switch (msg.t) {
+      case "join":
+        return this.onJoin(ws, msg);
+      case "start":
+        return this.onStart(ws);
+      case "input":
+        return this.onInput(ws, msg.dir, false);
+      case "bomb":
+        return this.onInput(ws, undefined, true);
+    }
+  }
+
+  async webSocketClose(ws: WebSocket, code: number): Promise<void> {
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, "closing");
+    } catch {
+      // もう閉じている
+    }
+    this.onLeave(ws);
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    this.onLeave(ws);
+  }
+
+  // ---- 参加と退出 ----
+
+  private onJoin(ws: WebSocket, msg: Extract<ClientMessage, { t: "join" }>): void {
+    const att = attachmentOf(ws);
+    if (!att || att.member) return;
+    const others = this.joined(ws);
+    // 同じ合言葉の古い接続は閉じる（読み込み直しなどで2本になったとき）
+    const replaced = others.filter((s) => s.member.token === msg.token);
+    for (const old of replaced) {
+      old.ws.serializeAttachment({ code: att.code, member: null } satisfies Attachment);
+      try {
+        old.ws.close(4000, "replaced");
+      } catch {
+        // もう閉じている
+      }
+    }
+    const connected = others.filter((s) => s.member.token !== msg.token).map((s) => s.member);
+    const reserved = [...this.reservedFrom(connected), ...replaced.map((s) => s.member)];
+
+    const result = joinLobby(connected, reserved, {
+      token: msg.token,
+      name: normalizeName(msg.name),
+      newPlayerId: crypto.randomUUID(),
+      now: Date.now(),
+      matchRunning: this.match !== null,
+    });
+    if (!result.ok) {
+      this.send(ws, { t: "error", reason: "full" });
+      ws.close(4001, "full");
+      return;
+    }
+    ws.serializeAttachment({ code: att.code, member: result.member } satisfies Attachment);
+    this.send(ws, { t: "welcome", playerId: result.member.playerId });
+    this.broadcastLobby();
+  }
+
+  private onLeave(ws: WebSocket): void {
+    const member = attachmentOf(ws)?.member;
+    if (member && this.inputs[member.playerId]) this.inputs[member.playerId] = { dir: null, bomb: false };
+    const remaining = this.joined(ws);
+    if (remaining.length === 0) {
+      // 誰もいなくなったら、状態をすべて消す
+      this.stopMatch();
+      return;
+    }
+    const participantIds = new Set(this.participants.map((p) => p.playerId));
+    if (this.match && !remaining.some((s) => participantIds.has(s.member.playerId))) this.stopMatch();
+    this.broadcastLobby(ws);
+  }
+
+  // ---- 試合 ----
+
+  private onStart(ws: WebSocket): void {
+    const me = attachmentOf(ws)?.member;
+    if (!me) return;
+    const joined = this.joined();
+    if (!canStart(joined.map((s) => s.member), me.playerId, this.match !== null)) return;
+
+    for (const s of joined) {
+      if (s.member.waiting) s.ws.serializeAttachment({ code: s.code, member: { ...s.member, waiting: false } } satisfies Attachment);
+    }
+    this.participants = joined.map((s) => ({ ...s.member, waiting: false })).sort((a, b) => a.slot - b.slot);
+    this.inputs = Object.fromEntries(this.participants.map((p) => [p.playerId, { dir: null, bomb: false }]));
+    this.match = createMatch(
+      this.participants.map((p) => p.playerId),
+      this.rng,
+    );
+    this.timer = setInterval(() => this.tick(), CONFIG.TICK_MS);
+    this.broadcastLobby();
+  }
+
+  private onInput(ws: WebSocket, dir: Dir | null | undefined, bomb: boolean): void {
+    const me = attachmentOf(ws)?.member;
+    if (!me || !this.match) return;
+    const input = this.inputs[me.playerId];
+    if (!input) return; // 待っている人の入力は使わない
+    if (dir !== undefined) input.dir = dir;
+    if (bomb) input.bomb = true;
+  }
+
+  private tick(): void {
+    if (!this.match) return this.stopMatch();
+    const events = tickMatch(this.match, this.inputs, this.rng);
+    for (const input of Object.values(this.inputs)) input.bomb = false; // ボムは1回だけ使う
+
+    this.sendToParticipants({
+      t: "state",
+      round: toPublicRound(this.match.round),
+      scores: this.match.scores,
+      phase: this.match.phase,
+    });
+    for (const e of events) {
+      if (e.type === "roundEnd") this.broadcast({ t: "roundEnd", result: e.result, scores: e.scores });
+      if (e.type === "matchEnd") {
+        this.broadcast({ t: "matchEnd", championId: e.championId, scores: e.scores });
+        this.stopMatch();
+        this.broadcastLobby();
+      }
+    }
+  }
+
+  private stopMatch(): void {
+    if (this.timer !== null) clearInterval(this.timer);
+    this.timer = null;
+    this.match = null;
+    this.participants = [];
+    this.inputs = {};
+    for (const s of this.joined()) {
+      if (s.member.waiting) s.ws.serializeAttachment({ code: s.code, member: { ...s.member, waiting: false } } satisfies Attachment);
+    }
+  }
+
+  // ---- 送る ----
+
+  /** 部屋に入っている接続（exclude は、いま閉じようとしている接続） */
+  private joined(exclude?: WebSocket): { ws: WebSocket; code: string; member: Member }[] {
+    const list: { ws: WebSocket; code: string; member: Member }[] = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === exclude) continue;
+      const att = attachmentOf(ws);
+      if (att?.member) list.push({ ws, code: att.code, member: att.member });
+    }
+    return list;
+  }
+
+  /** 試合に出ていて、いまは切れている人 */
+  private reservedFrom(connected: Member[]): Member[] {
+    if (!this.match) return [];
+    const ids = new Set(connected.map((m) => m.playerId));
+    return this.participants.filter((p) => !ids.has(p.playerId));
+  }
+
+  private broadcastLobby(exclude?: WebSocket): void {
+    const joined = this.joined(exclude);
+    if (joined.length === 0) return;
+    const connected = joined.map((s) => s.member);
+    const members: LobbyMember[] = [
+      ...connected.map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: true, waiting: m.waiting })),
+      ...this.reservedFrom(connected).map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: false, waiting: false })),
+    ].sort((a, b) => a.slot - b.slot);
+    const msg: ServerMessage = { t: "lobby", code: joined[0].code, hostId: hostOf(connected), members, playing: this.match !== null };
+    for (const s of joined) this.send(s.ws, msg);
+  }
+
+  private broadcast(msg: ServerMessage): void {
+    for (const s of this.joined()) this.send(s.ws, msg);
+  }
+
+  /** 待っている人には試合の状態を送らない */
+  private sendToParticipants(msg: ServerMessage): void {
+    const ids = new Set(this.participants.map((p) => p.playerId));
+    for (const s of this.joined()) if (ids.has(s.member.playerId)) this.send(s.ws, msg);
+  }
+
+  private send(ws: WebSocket, msg: ServerMessage): void {
+    try {
+      ws.send(JSON.stringify(msg));
+    } catch {
+      // 閉じかけの接続には送れない
+    }
+  }
+}
+
+function attachmentOf(ws: WebSocket): Attachment | null {
+  return (ws.deserializeAttachment() as Attachment | null) ?? null;
+}
+
+/** 読めないメッセージや知らない種類は null */
+function parseMessage(raw: string | ArrayBuffer): ClientMessage | null {
+  let data: unknown;
+  try {
+    data = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+  } catch {
+    return null;
+  }
+  if (!data || typeof data !== "object") return null;
+  const m = data as Record<string, unknown>;
+  switch (m.t) {
+    case "join":
+      return typeof m.token === "string" && m.token.length > 0 && m.token.length <= 64 && typeof m.name === "string"
+        ? { t: "join", token: m.token, name: m.name }
+        : null;
+    case "input":
+      return DIRS.includes(m.dir as Dir | null) ? { t: "input", dir: m.dir as Dir | null } : null;
+    case "bomb":
+      return { t: "bomb" };
+    case "start":
+      return { t: "start" };
+    default:
+      return null;
+  }
+}

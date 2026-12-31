@@ -1,0 +1,27 @@
+import type { MatchState } from "../game/match";
+import type { PublicRound } from "../game/round";
+import type { Dir, RoundResult } from "../game/types";
+
+/** スマホから部屋サーバーへ */
+export type ClientMessage =
+  | { t: "join"; token: string; name: string }
+  | { t: "input"; dir: Dir | null }
+  | { t: "bomb" }
+  | { t: "start" };
+
+export interface LobbyMember {
+  playerId: string;
+  name: string;
+  slot: number;
+  connected: boolean;
+  waiting: boolean;
+}
+
+/** 部屋サーバーからスマホへ */
+export type ServerMessage =
+  | { t: "welcome"; playerId: string }
+  | { t: "lobby"; code: string; hostId: string | null; members: LobbyMember[]; playing: boolean }
+  | { t: "state"; round: PublicRound; scores: Record<string, number>; phase: MatchState["phase"] }
+  | { t: "roundEnd"; result: RoundResult; scores: Record<string, number> }
+  | { t: "matchEnd"; championId: string; scores: Record<string, number> }
+  | { t: "error"; reason: "full" | "bad_message" };
