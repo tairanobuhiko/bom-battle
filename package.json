@@ -6,7 +6,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
     "build:client": "esbuild src/client/main.ts --bundle --format=esm --target=es2022 --outfile=public/app.js",
     "dev": "npm run build:client && wrangler dev --ip 0.0.0.0",
-    "deploy": "npm run build:client && wrangler deploy"
+    "deploy": "npm run build:client && wrangler deploy",
+    "predeploy": "node scripts/check-account.mjs"
   },
   "repository": {
     "type": "git",

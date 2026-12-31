@@ -31,6 +31,11 @@ export class Room extends DurableObject<Env> {
     return this.timer !== null;
   }
 
+  /** テスト用: その人の今の入力 */
+  inputOf(playerId: string): PlayerInput | undefined {
+    return this.inputs[playerId];
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/claim") return Response.json({ free: this.ctx.getWebSockets().length === 0 });
@@ -93,6 +98,8 @@ export class Room extends DurableObject<Env> {
       } catch {
         // もう閉じている
       }
+      // 古い接続で押していた向きのまま、キャラが歩き続けないようにする
+      if (this.inputs[old.member.playerId]) this.inputs[old.member.playerId] = { dir: null, bomb: false };
     }
     const connected = others.filter((s) => s.member.token !== msg.token).map((s) => s.member);
     const reserved = [...this.reservedFrom(connected), ...replaced.map((s) => s.member)];

@@ -1,7 +1,7 @@
 import type { LobbyMember, ServerMessage } from "../shared/protocol";
 import { CONFIG } from "../shared/config";
 import { attachControls } from "./controls";
-import { connectRoom, roomExists, type ConnStatus } from "./net";
+import { connectRoom, isFormerMember, roomExists, type ConnStatus } from "./net";
 import { drawRound } from "./render";
 import {
   currentScreen, fillTexts, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage, showNameScreen,
@@ -74,8 +74,11 @@ async function keepAwake(on: boolean): Promise<void> {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  // 画面に戻ったとき、もう一度頼む（裏に回ると外れるため）
-  if (document.visibilityState === "visible" && currentScreen() === "game") {
+  if (document.visibilityState !== "visible") return;
+  // スマホを開き直すと、見た目はつながっていても切れていることがあるので、つなぎ直す
+  app.conn?.reconnectNow();
+  // 画面を消さない頼みも、もう一度する（裏に回ると外れるため）
+  if (currentScreen() === "game") {
     wakeLock = null;
     void keepAwake(true);
   }
@@ -97,8 +100,10 @@ function connect(code: string, create: boolean, name: string): void {
 
 function onStatus(s: ConnStatus): void {
   if (s === "open") showMessage(null);
+  if (s === "retrying") showMessage(TEXT.retrying);
   if (s === "offline") showMessage(TEXT.offline);
   if (s === "not_found") toTop(TEXT.notFound);
+  if (s === "replaced") toTop(TEXT.replaced);
 }
 
 function onMessage(m: ServerMessage): void {
@@ -156,9 +161,12 @@ async function onGo(): Promise<void> {
     return connect(newCode, true, name);
   }
   if (!/^\d{4}$/.test(code)) return showMessage(TEXT.notFound);
-  const exists = await roomExists(code);
-  if (exists === null) return showMessage(TEXT.offline);
-  if (!exists) return showMessage(TEXT.notFound);
+  // この画面で一度入った部屋（読み込み直したときなど）は、部屋サーバーが再起動して空でも入り直せる
+  if (!isFormerMember(code)) {
+    const exists = await roomExists(code);
+    if (exists === null) return showMessage(TEXT.offline);
+    if (!exists) return showMessage(TEXT.notFound);
+  }
   connect(code, false, name);
 }
 

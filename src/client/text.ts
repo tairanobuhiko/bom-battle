@@ -17,6 +17,8 @@ export const TEXT = {
   draw: "ひきわけ",
   wall: "かべが せまる！",
   offline: "いまは つながりません。あとで ためしてね",
+  retrying: "つなぎなおしています",
+  replaced: "ほかの がめんで つながっています",
   back: "へやに もどる",
   cancel: "もどる",
   bomb: "ボム",
