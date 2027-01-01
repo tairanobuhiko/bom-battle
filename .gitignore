@@ -2,4 +2,7 @@ node_modules/
 .wrangler/
 .superpowers/
 public/app.js
+# 差し替えの音は GitHub に上げない（素材サイトの多くは、音のファイルをそのまま配ることを禁止しているため）
+public/sounds/*
+!public/sounds/README.md
 .DS_Store

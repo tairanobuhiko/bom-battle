@@ -42,8 +42,7 @@
       </div>
       <canvas id="board"></canvas>
       <div id="controls">
-        <div id="dpad" aria-label="じゅうじキー"><span class="arrow up"></span><span class="arrow down"></span><span class="arrow left"></span><span class="arrow right"></span></div>
-        <button id="btn-bomb" data-text="bomb"></button>
+        <div id="pad"><p class="pad-hint" data-text="padHint"></p><div id="pad-marker" hidden></div></div>
       </div>
       <div id="outmsg" data-text="out" hidden></div>
       <div id="overlay" hidden></div>
@@ -55,6 +54,7 @@
       <button id="btn-back" class="big" data-text="back"></button>
     </section>
 
+    <button id="btn-sound" hidden></button>
     <div id="message" hidden></div>
     <div id="portrait" data-text="portrait"></div>
   </main>

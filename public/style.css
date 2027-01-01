@@ -33,21 +33,19 @@ button:disabled { opacity: 0.4; }
 .chip { display: inline-block; width: 22px; height: 22px; border-radius: 50%; }
 .note { font-size: 18px; color: #ffd166; }
 
-/* ゲーム画面: 上に勝ち数と残り時間、真ん中に盤面、下に十字キーとボムボタン */
+/* ゲーム画面: 上に勝ち数と残り時間、真ん中に盤面、下に指でなぞる場所 */
 .screen.game { justify-content: flex-start; gap: 8px; padding-top: 8px; position: relative; }
 #hud { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+/* 右上の音のボタンと重ならないように、右をあける */
+.screen.game #hud { padding-right: 96px; }
+#btn-sound { position: fixed; top: calc(env(safe-area-inset-top) + 8px); right: 12px; z-index: 5; font-size: 16px; padding: 6px 12px; border-radius: 12px; background: #3a4255; color: #f4f4f4; }
 #hud-scores { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #hud-timer { font-size: 22px; font-weight: bold; }
 #board { display: block; }
-#controls { width: 100%; flex: 1; display: flex; justify-content: space-between; align-items: center; padding: 0 8px 16px; }
-#dpad { position: relative; width: 170px; height: 170px; border-radius: 50%; background: #2e3546; }
-#dpad .arrow { position: absolute; width: 0; height: 0; border: 18px solid transparent; }
-#dpad .up { top: 12px; left: 67px; border-bottom-color: #c9cfdb; border-top: none; }
-#dpad .down { bottom: 12px; left: 67px; border-top-color: #c9cfdb; border-bottom: none; }
-#dpad .left { left: 12px; top: 67px; border-right-color: #c9cfdb; border-left: none; }
-#dpad .right { right: 12px; top: 67px; border-left-color: #c9cfdb; border-right: none; }
-#btn-bomb { width: 104px; height: 104px; border-radius: 50%; font-size: 26px; font-weight: bold; background: #ef476f; color: #fff; }
-#btn-bomb.pressed { transform: scale(0.94); }
+#controls { width: 100%; flex: 1; display: flex; padding: 0 0 16px; }
+#pad { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 20px; background: #262c3a; }
+.pad-hint { margin: 0; font-size: 18px; color: #5d6679; pointer-events: none; }
+#pad-marker { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); border: 2px solid rgba(255, 255, 255, 0.35); pointer-events: none; }
 #overlay { position: absolute; top: 35%; left: 0; right: 0; text-align: center; font-size: 36px; font-weight: bold; text-shadow: 0 2px 6px #000; pointer-events: none; }
 
 #outmsg { position: absolute; top: 18%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: bold; color: #ef476f; text-shadow: 0 2px 6px #000; pointer-events: none; }
