@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { drawBombBody, drawItemIcon, SPIKE } from "../../src/client/icons";
+import { drawBombBody, drawCurseBadge, drawItemIcon, SPIKE } from "../../src/client/icons";
+import { CURSES } from "../../src/game/curses";
 import { points, record, spikeTips } from "./pen";
 
-const KINDS = ["bomb", "fire", "speed", "fullFire", "speedDown", "wallPass", "kick", "punch", "pierce", "remote"] as const;
+const KINDS = ["bomb", "fire", "speed", "fullFire", "speedDown", "wallPass", "kick", "punch", "pierce", "remote", "potion"] as const;
 
 describe("アイテムの絵", () => {
-  it("10のアイテムは、それぞれ違う絵と違う色になり、文字は書かない", () => {
+  it("11のアイテムは、それぞれ違う絵と違う色になり、文字は書かない", () => {
     const drawn = KINDS.map((k) => record((p) => drawItemIcon(p, 0, 0, 32, k)));
-    expect(new Set(drawn.map((c) => JSON.stringify(c))).size).toBe(10);
-    expect(new Set(drawn.map((c) => c[0].args[0])).size).toBe(10);
+    expect(new Set(drawn.map((c) => JSON.stringify(c))).size).toBe(11);
+    expect(new Set(drawn.map((c) => c[0].args[0])).size).toBe(11);
     for (const c of drawn) expect(c.some((x) => x.name === "fillText" || x.name === "strokeText")).toBe(false);
   });
 
@@ -40,3 +41,26 @@ describe("アイテムの絵", () => {
     expect(spikeTips(record((p) => drawItemIcon(p, 0, 0, 32, "pierce")))).toBe(8);
   });
 });
+
+describe("ふしぎな びんの状態の、頭の上の絵", () => {
+  it("6つの状態は、それぞれ違う絵になり、文字は書かない", () => {
+    const drawn = CURSES.map((k) => record((p) => drawCurseBadge(p, 50, 50, 10, k)));
+    expect(new Set(drawn.map((c) => JSON.stringify(c))).size).toBe(6);
+    for (const c of drawn) expect(c.some((x) => x.name === "fillText" || x.name === "strokeText")).toBe(false);
+  });
+
+  it("絵は、半径 r の丸の中に収まる", () => {
+    for (const k of CURSES) {
+      const pts = points(record((p) => drawCurseBadge(p, 50, 50, 10, k)));
+      expect(pts.length, k).toBeGreaterThan(1);
+      for (const [x, y, r = 0] of pts) expect(Math.hypot(x - 50, y - 50) + r, k).toBeLessThanOrEqual(10.01);
+    }
+  });
+
+  it("ふしぎな びんのアイテムの絵は、びんの形（丸い体と首）で、白い「？」を図形で描く", () => {
+    const calls = record((p) => drawItemIcon(p, 0, 0, 32, "potion"));
+    expect(calls.some((c) => c.name === "fillStyle=" && c.args[0] === "#ffffff")).toBe(true);
+    expect(calls.filter((c) => c.name === "arc").length).toBeGreaterThanOrEqual(2);
+  });
+});
+

@@ -12,7 +12,8 @@ import {
   showOverlay, showScreen,
 } from "./screens";
 import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
-import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
+import { championText, curseText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
+import { curseHint } from "./curse";
 import { canTapToThrow, throwHint, tileAt } from "./throw";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -75,6 +76,14 @@ function frame(now: number): void {
       const lines = { ready: TEXT.throwReady, aimed: TEXT.throwAimed, wait: TEXT.throwWait, empty: TEXT.throwEmpty };
       const text = hint.kind === "empty" ? lines.empty : `${lines[hint.kind]}\n${throwLeftText(hint.left)}`;
       if (throwMsg.textContent !== text) throwMsg.textContent = text;
+    }
+    // 自分のふしぎな びんの状態と、残りの秒
+    const curse = curseHint(st.round, app.selfId, st.phase);
+    const curseMsg = $("cursemsg");
+    curseMsg.hidden = curse === null;
+    if (curse) {
+      const text = curseText(curse.kind, curse.seconds);
+      if (curseMsg.textContent !== text) curseMsg.textContent = text;
     }
   }
   sound.bgm(bgmFor(currentScreen(), app.lastState?.phase ?? null, app.lastState?.round.elapsedMs ?? 0));

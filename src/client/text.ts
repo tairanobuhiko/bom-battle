@@ -1,5 +1,5 @@
 // 画面の文言と、表示用の小さな関数。DOM は使わない（テストから読み込むため）
-import type { RoundResult } from "../game/types";
+import type { Curse, RoundResult } from "../game/types";
 import { CONFIG } from "../shared/config";
 
 export const TEXT = {
@@ -30,6 +30,15 @@ export const TEXT = {
   soundOn: "おと オン",
   soundOff: "おと オフ",
   install: "ホームがめんに おく",
+  /** ふしぎな びんの状態の名前 */
+  curses: {
+    bombRush: "ボムが とまらない",
+    noBomb: "ボムが おけない",
+    quickFuse: "ボムが すぐ ばくはつ",
+    slowFuse: "ボムが ゆっくり ばくはつ",
+    slowFeet: "あしが おそい",
+    fastFeet: "あしが はやい",
+  },
   installIos: "きょうゆう メニューの「ホームがめんに ついか」で ホームがめんに おけるよ",
 } as const;
 
@@ -68,3 +77,6 @@ export function backoffMs(attempt: number): number {
 
 /** やられた人が、このラウンドで投げ込めるボムの残り */
 export const throwLeftText = (n: number) => `のこり ${n}こ`;
+
+/** 自分の状態の字。1行目に名前、2行目に残りの秒 */
+export const curseText = (kind: Curse, seconds: number) => `${TEXT.curses[kind]}\nのこり ${seconds}びょう`;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AIM, drawRound, type BoardPen } from "../../src/client/render";
+import { AIM, BADGE, drawRound, type BoardPen } from "../../src/client/render";
 import { toPublicRound } from "../../src/game/round";
 import type { Bomb } from "../../src/game/types";
 import { fromAscii } from "../game/helpers";
@@ -72,3 +72,33 @@ describe("やられた人が投げる予定のマス", () => {
     expect(calls.some((c) => c.name === "fillStyle=" && c.args[0] === AIM.fill)).toBe(false);
   });
 });
+
+describe("ふしぎな びんの状態のキャラ", () => {
+  const drawWith = (alive: boolean, curse: { kind: "fastFeet"; remainingMs: number } | null) => {
+    const s = fromAscii(["#####", "#1..#", "#...#", "#..2#", "#####"]);
+    s.players[0].alive = alive;
+    s.players[0].curse = curse;
+    return record((p) => drawRound(p as BoardPen, toPublicRound(s), { selfId: "p2", tilePx: T, nowMs: 0, sinceMs: 0, colors: {} }));
+  };
+  /** 状態の絵の白い丸（BADGE.fill でぬった丸）の中心と半径 */
+  const badges = (calls: ReturnType<typeof drawWith>) =>
+    calls.flatMap((c, i) => {
+      if (c.name !== "arc") return [];
+      const fill = calls.slice(0, i).reverse().find((x) => x.name === "fillStyle=")?.args[0];
+      return fill === BADGE.fill ? [c.args as number[]] : [];
+    });
+
+  it("状態のキャラには、頭の上に状態の絵を描く（ほかの人の画面にも出す）", () => {
+    const found = badges(drawWith(true, { kind: "fastFeet", remainingMs: 5000 }));
+    expect(found).toHaveLength(1);
+    const [x, y] = found[0];
+    expect(x).toBeCloseTo(1 * T + T / 2);
+    expect(y).toBeLessThan(1 * T + T / 2 - T * 0.4);
+  });
+
+  it("状態でないキャラと、やられたキャラには、描かない", () => {
+    expect(badges(drawWith(true, null))).toEqual([]);
+    expect(badges(drawWith(false, { kind: "fastFeet", remainingMs: 5000 }))).toEqual([]);
+  });
+});
+

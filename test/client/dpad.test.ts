@@ -39,4 +39,9 @@ describe("十字キーと描く位置", () => {
     expect(playerDrawPos(p)).toEqual({ x: 2.5, y: 3 });
     expect(playerDrawPos({ ...p, move: null })).toEqual({ x: 2, y: 3 });
   });
+
+  it("「あしが はやい」の間は、その速さで進んだ割合の位置に描く", () => {
+    const p = { x: 2, y: 3, move: { dir: "right", progressMs: 65 }, speedLevel: 0, curse: { kind: "fastFeet", remainingMs: 1000 } } as Player;
+    expect(playerDrawPos(p)).toEqual({ x: 2.5, y: 3 });
+  });
 });
