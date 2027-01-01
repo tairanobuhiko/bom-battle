@@ -73,6 +73,9 @@ export function createRound(playerIds: string[], rng: () => number): RoundState 
     fire: CONFIG.START_FIRE,
     speedLevel: 0,
     wallPass: false,
+    kick: false,
+    punch: false,
+    facing: "down",
     pickups: 0,
   }));
 

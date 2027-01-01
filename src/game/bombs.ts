@@ -1,14 +1,22 @@
 import { CONFIG } from "../shared/config";
-import { currentTile, DIR_DELTA } from "./movement";
-import type { Bomb, PlayerInput, RoundState } from "./types";
+import { canBombEnter, currentTile, DIR_DELTA } from "./movement";
+import type { Bomb, Dir, PlayerInput, RoundState } from "./types";
 
 const idxOf = (s: RoundState, x: number, y: number) => y * s.width + x;
 
-/** ボムボタンを押した人が、今いるマスにボムを置く */
+/** ボムボタンを押した人が、今いるマスにボムを置く。パンチを持っていて、向いている方の隣にボムがあれば、置かずに飛ばす */
 export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): void {
   for (const p of s.players) {
     if (!p.alive || !inputs[p.id]?.bomb) continue;
     const { x, y } = currentTile(p);
+    if (p.punch) {
+      const d = DIR_DELTA[p.facing];
+      const target = s.bombs.find((b) => b.x === x + d.dx && b.y === y + d.dy);
+      if (target) {
+        punchBomb(s, target, p.facing);
+        continue;
+      }
+    }
     // 壁抜けでブロックの中にいるときは置けない
     if (s.tiles[idxOf(s, x, y)] === "block") continue;
     const mine = s.bombs.filter((b) => b.ownerId === p.id).length;
@@ -16,6 +24,52 @@ export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): 
     if (s.bombs.some((b) => b.x === x && b.y === y)) continue;
     // 火力は置いたときの値を使う
     s.bombs.push({ x, y, ownerId: p.id, fuseMs: CONFIG.FUSE_MS, fire: p.fire });
+  }
+}
+
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
+
+/**
+ * PUNCH_TILES マス先に落とす。そこが床でなければ、床が出るまで先へ。
+ * 外枠の外に出たら、反対側の端から数える。ひと回りしても床がなければ動かさない
+ */
+function punchBomb(s: RoundState, b: Bomb, dir: Dir): void {
+  const d = DIR_DELTA[dir];
+  const lap = d.dx !== 0 ? s.width : s.height;
+  for (let i = CONFIG.PUNCH_TILES; i < CONFIG.PUNCH_TILES + lap; i++) {
+    const toX = b.x + d.dx * i;
+    const toY = b.y + d.dy * i;
+    const x = wrap(toX, s.width);
+    const y = wrap(toY, s.height);
+    if (s.tiles[idxOf(s, x, y)] !== "floor" || s.bombs.some((o) => o.x === x && o.y === y)) continue;
+    b.flight = { fromX: b.x, fromY: b.y, toX, toY, progressMs: 0 };
+    b.slide = undefined;
+    b.x = x;
+    b.y = y;
+    return;
+  }
+}
+
+/** キックで滑るボムと、パンチで飛んだボムを、1回の更新ぶん動かす */
+export function moveBombs(s: RoundState): void {
+  for (const b of s.bombs) {
+    if (b.flight) {
+      b.flight.progressMs += CONFIG.TICK_MS;
+      if (b.flight.progressMs >= CONFIG.FLY_MS) b.flight = undefined;
+    }
+    if (!b.slide) continue;
+    b.slide.progressMs += CONFIG.TICK_MS;
+    if (b.slide.progressMs < CONFIG.SLIDE_MS) continue;
+    const d = DIR_DELTA[b.slide.dir];
+    // 滑っている間にほかのものが入ってきたら、その手前で止まる
+    if (!canBombEnter(s, b.x + d.dx, b.y + d.dy)) {
+      b.slide = undefined;
+      continue;
+    }
+    b.x += d.dx;
+    b.y += d.dy;
+    b.slide.progressMs -= CONFIG.SLIDE_MS;
+    if (!canBombEnter(s, b.x + d.dx, b.y + d.dy)) b.slide = undefined;
   }
 }
 

@@ -55,6 +55,12 @@ describe("ラウンドの進行", () => {
     expect(s.players[0]).toMatchObject({ wallPass: true, x: 5 });
   });
 
+  it("キックとパンチを取ると、そのラウンドの間使える", () => {
+    const s = fromAscii(["######", "#1kp.#", "#2...#", "######"]);
+    for (let i = 0; i < 20; i++) tickRound(s, { p1: input("right") });
+    expect(s.players[0]).toMatchObject({ kick: true, punch: true, pickups: 2 });
+  });
+
   it("どのアイテムを取っても、取った数（pickups）が1ずつ増える", () => {
     const s = fromAscii(["########", "#1bfsFd#", "#2.....#", "########"]);
     for (let i = 0; i < 60; i++) tickRound(s, { p1: input("right") });

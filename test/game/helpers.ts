@@ -1,12 +1,12 @@
 import { CONFIG } from "../../src/shared/config";
 import type { Dir, ItemKind, Player, PlayerInput, RoundState, Tile } from "../../src/game/types";
 
-const ITEM_CHARS: Record<string, ItemKind> = { b: "bomb", f: "fire", s: "speed", F: "fullFire", d: "speedDown", w: "wallPass" };
+const ITEM_CHARS: Record<string, ItemKind> = { b: "bomb", f: "fire", s: "speed", F: "fullFire", d: "speedDown", w: "wallPass", k: "kick", p: "punch" };
 
 /**
  * 文字の絵から状態を作る。
  * # 壁、B ブロック、. 床、1〜4 プレーヤー（id は p1〜p4、slot は 0〜3）、
- * o ボム（owner は p1）、b f s F d w 床に出ているアイテム（bomb、fire、speed、fullFire、speedDown、wallPass）
+ * o ボム（owner は p1）、b f s F d w k p 床に出ているアイテム（bomb、fire、speed、fullFire、speedDown、wallPass、kick、punch）
  */
 export function fromAscii(rows: string[]): RoundState {
   const height = rows.length;
@@ -30,7 +30,7 @@ export function fromAscii(rows: string[]): RoundState {
 }
 
 function makePlayer(id: string, slot: number, x: number, y: number): Player {
-  return { id, slot, x, y, move: null, alive: true, maxBombs: CONFIG.START_BOMBS, fire: CONFIG.START_FIRE, speedLevel: 0, wallPass: false, pickups: 0 };
+  return { id, slot, x, y, move: null, alive: true, maxBombs: CONFIG.START_BOMBS, fire: CONFIG.START_FIRE, speedLevel: 0, wallPass: false, kick: false, punch: false, facing: "down", pickups: 0 };
 }
 
 export const input = (dir: Dir | null, bomb = false): PlayerInput => ({ dir, bomb });
