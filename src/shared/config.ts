@@ -5,8 +5,11 @@ export const CONFIG = {
   BOARD_H: 13,
   SOFT_BLOCK_RATE: 0.6,
   ITEM_RATE: 0.3,
-  /** アイテムの種類ごとの出やすさ（重み）。最初からある3つは3、あとから足したものは1。今は bomb が約21%、足したものが約7% */
-  ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1 },
+  /**
+   * アイテムの種類ごとの出やすさ（重み）。最初からある3つは3、あとから足したものは1、貫通とリモコンは0.5。
+   * 今は bomb が20%、重み1のものが約6.7%、貫通とリモコンが約3.3%
+   */
+  ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1, pierce: 0.5, remote: 0.5 },
   FUSE_MS: 2500,
   /** キックしたボムが1マス滑る時間 */
   SLIDE_MS: 100,

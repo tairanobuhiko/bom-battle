@@ -29,6 +29,8 @@ const ITEM_BG: Record<ItemKind, string> = {
   wallPass: "#40916c",
   kick: "#ff70a6",
   punch: "#ffd60a",
+  pierce: "#8d5524",
+  remote: "#b8c0cc",
 };
 
 export function roundRect(pen: Pen, x: number, y: number, w: number, h: number, r: number): void {
@@ -56,7 +58,9 @@ export function drawItemIcon(pen: Pen, px: number, py: number, t: number, kind: 
   else if (kind === "speedDown") drawSnail(pen, X, Y, t);
   else if (kind === "wallPass") drawGhost(pen, X, Y, t);
   else if (kind === "kick") drawKick(pen, X, Y, t);
-  else drawGlove(pen, X, Y, t);
+  else if (kind === "punch") drawGlove(pen, X, Y, t);
+  else if (kind === "pierce") drawPierce(pen, X, Y, t);
+  else drawRemote(pen, X, Y, t);
 }
 
 type At = (f: number) => number;
@@ -320,5 +324,82 @@ function drawGlove(pen: Pen, X: At, Y: At, t: number): void {
     pen.moveTo(X(0.79), Y(y));
     pen.lineTo(X(0.88), Y(y));
     pen.stroke();
+  }
+}
+
+/** 貫通ボム: れんがのブロックを、黄色い矢印が突き抜ける */
+function drawPierce(pen: Pen, X: At, Y: At, t: number): void {
+  // れんがのブロック
+  pen.fillStyle = "#e9c46a";
+  pen.fillRect(X(0.34), Y(0.26), t * 0.32, t * 0.48);
+  pen.strokeStyle = "#6f4518";
+  pen.lineWidth = t * 0.03;
+  pen.beginPath();
+  for (const y of [0.42, 0.58]) {
+    pen.moveTo(X(0.34), Y(y));
+    pen.lineTo(X(0.66), Y(y));
+  }
+  pen.moveTo(X(0.5), Y(0.26));
+  pen.lineTo(X(0.5), Y(0.42));
+  pen.moveTo(X(0.5), Y(0.58));
+  pen.lineTo(X(0.5), Y(0.74));
+  pen.stroke();
+  // 突き抜ける矢印（縁どりで、ブロックの上でも見えるように）
+  for (const [color, w] of [["#1b1d2b", 0.13], ["#ffd166", 0.07]] as const) {
+    pen.strokeStyle = color;
+    pen.lineWidth = t * w;
+    pen.lineCap = "round";
+    pen.beginPath();
+    pen.moveTo(X(0.16), Y(0.5));
+    pen.lineTo(X(0.72), Y(0.5));
+    pen.stroke();
+  }
+  pen.fillStyle = "#ffd166";
+  pen.strokeStyle = "#1b1d2b";
+  pen.lineWidth = t * 0.03;
+  pen.lineJoin = "round";
+  pen.beginPath();
+  pen.moveTo(X(0.88), Y(0.5));
+  pen.lineTo(X(0.7), Y(0.36));
+  pen.lineTo(X(0.7), Y(0.64));
+  pen.closePath();
+  pen.fill();
+  pen.stroke();
+}
+
+/** リモコンボム: アンテナのついた黒いリモコンと、赤いボタン */
+function drawRemote(pen: Pen, X: At, Y: At, t: number): void {
+  // アンテナと、先の緑の光
+  pen.strokeStyle = "#1b1d2b";
+  pen.lineWidth = t * 0.045;
+  pen.lineCap = "round";
+  pen.beginPath();
+  pen.moveTo(X(0.56), Y(0.34));
+  pen.lineTo(X(0.66), Y(0.16));
+  pen.stroke();
+  pen.fillStyle = "#06d6a0";
+  pen.beginPath();
+  pen.arc(X(0.66), Y(0.16), t * 0.06, 0, Math.PI * 2);
+  pen.fill();
+  // 電波
+  pen.strokeStyle = "#ffffff";
+  pen.lineWidth = t * 0.03;
+  pen.beginPath();
+  pen.arc(X(0.66), Y(0.16), t * 0.13, -Math.PI * 0.35, Math.PI * 0.15);
+  pen.stroke();
+  // 本体
+  pen.fillStyle = "#2b2d42";
+  roundRect(pen, X(0.32), Y(0.32), t * 0.32, t * 0.52, t * 0.07);
+  pen.fill();
+  // 赤い大きなボタンと、小さな白いボタン
+  pen.fillStyle = "#ef476f";
+  pen.beginPath();
+  pen.arc(X(0.48), Y(0.48), t * 0.09, 0, Math.PI * 2);
+  pen.fill();
+  pen.fillStyle = "#f4f4f4";
+  for (const x of [0.41, 0.55]) {
+    pen.beginPath();
+    pen.arc(X(x), Y(0.7), t * 0.035, 0, Math.PI * 2);
+    pen.fill();
   }
 }

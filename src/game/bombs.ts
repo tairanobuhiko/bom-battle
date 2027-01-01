@@ -22,8 +22,33 @@ export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): 
     const mine = s.bombs.filter((b) => b.ownerId === p.id).length;
     if (mine >= p.maxBombs) continue;
     if (s.bombs.some((b) => b.x === x && b.y === y)) continue;
-    // 火力は置いたときの値を使う
-    s.bombs.push({ x, y, ownerId: p.id, fuseMs: CONFIG.FUSE_MS, fire: p.fire });
+    // 火力、貫通、リモコンは、置いたときの値を使う
+    const bomb: Bomb = { x, y, ownerId: p.id, fuseMs: CONFIG.FUSE_MS, fire: p.fire };
+    if (p.pierce) bomb.pierce = true;
+    if (p.remote) bomb.remote = true;
+    s.bombs.push(bomb);
+  }
+}
+
+/** その人のリモコンボムが盤面にあるか（爆発のボタンを出すかどうか） */
+export function hasRemoteBombs(bombs: Bomb[], playerId: string): boolean {
+  return bombs.some((b) => b.ownerId === playerId && b.remote);
+}
+
+/** 爆発の操作をした人のリモコンボムを、全部いっしょに、この更新で爆発させる */
+export function detonateBombs(s: RoundState, inputs: Record<string, PlayerInput>): void {
+  for (const p of s.players) {
+    if (!p.alive || !inputs[p.id]?.detonate) continue;
+    for (const b of s.bombs) if (b.ownerId === p.id && b.remote) b.fuseMs = 0;
+  }
+}
+
+/** 置いた人がやられたら、残ったリモコンボムは普通のボムに戻り、その時から FUSE_MS で爆発する */
+export function releaseRemoteBombs(s: RoundState, ownerId: string): void {
+  for (const b of s.bombs) {
+    if (b.ownerId !== ownerId || !b.remote) continue;
+    b.remote = false;
+    b.fuseMs = CONFIG.FUSE_MS;
   }
 }
 
@@ -79,8 +104,8 @@ export function updateBombs(s: RoundState): void {
   for (const b of s.blasts) b.remainingMs -= CONFIG.TICK_MS;
   s.blasts = s.blasts.filter((b) => b.remainingMs > 0);
 
-  // 2. 導火線を進める
-  for (const b of s.bombs) b.fuseMs -= CONFIG.TICK_MS;
+  // 2. 導火線を進める（リモコンボムは時間では進まない）
+  for (const b of s.bombs) if (!b.remote) b.fuseMs -= CONFIG.TICK_MS;
 
   // 3. 爆発させるボム: 導火線が尽きたものと、残っている爆風の上にあるもの
   const lingering = new Set(s.blasts.map((b) => idxOf(s, b.x, b.y)));
@@ -106,7 +131,9 @@ export function updateBombs(s: RoundState): void {
         blastTiles.add(idx);
         if (tile === "block") {
           hitBlocks.add(idx);
-          break;
+          // 貫通ボムの爆風は、ブロックを壊しながら先へ進む
+          if (!bomb.pierce) break;
+          continue;
         }
         // 連鎖: 爆風の上のまだ爆発していないボムも、同じ更新で爆発させる
         for (const other of s.bombs) if (other.x === x && other.y === y && !exploded.has(other)) queue.push(other);

@@ -22,6 +22,7 @@ export const TEXT = {
   back: "へやに もどる",
   cancel: "もどる",
   padHint: "なぞって うごく ・ タップで ボム",
+  detonate: "ばくはつ",
   soundOn: "おと オン",
   soundOff: "おと オフ",
   title: "ボムバトル",

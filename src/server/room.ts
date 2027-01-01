@@ -67,6 +67,8 @@ export class Room extends DurableObject<Env> {
         return this.onInput(ws, msg.dir, false);
       case "bomb":
         return this.onInput(ws, undefined, true);
+      case "detonate":
+        return this.onInput(ws, undefined, false, true);
     }
   }
 
@@ -99,7 +101,7 @@ export class Room extends DurableObject<Env> {
         // もう閉じている
       }
       // 古い接続で押していた向きのまま、キャラが歩き続けないようにする
-      if (this.inputs[old.member.playerId]) this.inputs[old.member.playerId] = { dir: null, bomb: false };
+      if (this.inputs[old.member.playerId]) this.inputs[old.member.playerId] = { dir: null, bomb: false, detonate: false };
     }
     const connected = others.filter((s) => s.member.token !== msg.token).map((s) => s.member);
     const reserved = [...this.reservedFrom(connected), ...replaced.map((s) => s.member)];
@@ -123,7 +125,7 @@ export class Room extends DurableObject<Env> {
 
   private onLeave(ws: WebSocket): void {
     const member = attachmentOf(ws)?.member;
-    if (member && this.inputs[member.playerId]) this.inputs[member.playerId] = { dir: null, bomb: false };
+    if (member && this.inputs[member.playerId]) this.inputs[member.playerId] = { dir: null, bomb: false, detonate: false };
     const remaining = this.joined(ws);
     if (remaining.length === 0) {
       // 誰もいなくなったら、状態をすべて消す
@@ -147,7 +149,7 @@ export class Room extends DurableObject<Env> {
       if (s.member.waiting) s.ws.serializeAttachment({ code: s.code, member: { ...s.member, waiting: false } } satisfies Attachment);
     }
     this.participants = joined.map((s) => ({ ...s.member, waiting: false })).sort((a, b) => a.slot - b.slot);
-    this.inputs = Object.fromEntries(this.participants.map((p) => [p.playerId, { dir: null, bomb: false }]));
+    this.inputs = Object.fromEntries(this.participants.map((p) => [p.playerId, { dir: null, bomb: false, detonate: false }]));
     this.match = createMatch(
       this.participants.map((p) => p.playerId),
       this.rng,
@@ -156,19 +158,24 @@ export class Room extends DurableObject<Env> {
     this.broadcastLobby();
   }
 
-  private onInput(ws: WebSocket, dir: Dir | null | undefined, bomb: boolean): void {
+  private onInput(ws: WebSocket, dir: Dir | null | undefined, bomb: boolean, detonate = false): void {
     const me = attachmentOf(ws)?.member;
     if (!me || !this.match) return;
     const input = this.inputs[me.playerId];
     if (!input) return; // 待っている人の入力は使わない
     if (dir !== undefined) input.dir = dir;
     if (bomb) input.bomb = true;
+    if (detonate) input.detonate = true;
   }
 
   private tick(): void {
     if (!this.match) return this.stopMatch();
     const events = tickMatch(this.match, this.inputs, this.rng);
-    for (const input of Object.values(this.inputs)) input.bomb = false; // ボムは1回だけ使う
+    // ボムと爆発の操作は1回だけ使う
+    for (const input of Object.values(this.inputs)) {
+      input.bomb = false;
+      input.detonate = false;
+    }
 
     this.sendToParticipants({
       t: "state",
@@ -271,6 +278,8 @@ function parseMessage(raw: string | ArrayBuffer): ClientMessage | null {
       return DIRS.includes(m.dir as Dir | null) ? { t: "input", dir: m.dir as Dir | null } : null;
     case "bomb":
       return { t: "bomb" };
+    case "detonate":
+      return { t: "detonate" };
     case "start":
       return { t: "start" };
     default:

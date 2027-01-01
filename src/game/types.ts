@@ -1,6 +1,7 @@
 export type Dir = "up" | "down" | "left" | "right";
 export type Tile = "wall" | "block" | "floor";
-export type ItemKind = "bomb" | "fire" | "speed" | "fullFire" | "speedDown" | "wallPass" | "kick" | "punch";
+export type ItemKind =
+  | "bomb" | "fire" | "speed" | "fullFire" | "speedDown" | "wallPass" | "kick" | "punch" | "pierce" | "remote";
 
 export interface Player {
   id: string;
@@ -20,6 +21,10 @@ export interface Player {
   kick: boolean;
   /** ボムパンチ。向いている方の隣にボムがあるとき、ボムを置く入力でボムを飛ばす */
   punch: boolean;
+  /** 貫通ボム。置いたボムの爆風が、ブロックで止まらずに通り抜ける */
+  pierce: boolean;
+  /** リモコンボム。置いたボムが時間では爆発せず、爆発の操作で爆発する */
+  remote: boolean;
   /** 最後に押した向き。止まっていても覚えている（パンチの向きと、目の向き） */
   facing: Dir;
   /** そのラウンドで取ったアイテムの数。取ったときの音を鳴らすのに使う */
@@ -32,6 +37,10 @@ export interface Bomb {
   ownerId: string;
   fuseMs: number;
   fire: number;
+  /** 貫通ボム。置いたときに貫通ボムを持っていたら true */
+  pierce?: boolean;
+  /** リモコンボム。置いたときにリモコンボムを持っていたら true。置いた人がやられると false に戻り、時間で爆発する */
+  remote?: boolean;
   /** キックで滑っている途中。progressMs は、次のマスへ向かって進んだ時間 */
   slide?: { dir: Dir; progressMs: number };
   /**
@@ -75,4 +84,6 @@ export interface RoundState {
 export interface PlayerInput {
   dir: Dir | null;
   bomb: boolean;
+  /** リモコンボムを爆発させる操作 */
+  detonate: boolean;
 }

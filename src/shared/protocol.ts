@@ -7,6 +7,8 @@ export type ClientMessage =
   | { t: "join"; token: string; name: string }
   | { t: "input"; dir: Dir | null }
   | { t: "bomb" }
+  /** リモコンボムを爆発させる */
+  | { t: "detonate" }
   | { t: "start" };
 
 export interface LobbyMember {

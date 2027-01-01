@@ -35,13 +35,13 @@ function points(calls: Call[]): number[][] {
   return out;
 }
 
-const KINDS = ["bomb", "fire", "speed", "fullFire", "speedDown", "wallPass", "kick", "punch"] as const;
+const KINDS = ["bomb", "fire", "speed", "fullFire", "speedDown", "wallPass", "kick", "punch", "pierce", "remote"] as const;
 
 describe("アイテムの絵", () => {
-  it("8つのアイテムは、それぞれ違う絵と違う色になり、文字は書かない", () => {
+  it("10のアイテムは、それぞれ違う絵と違う色になり、文字は書かない", () => {
     const drawn = KINDS.map((k) => record((p) => drawItemIcon(p, 0, 0, 32, k)));
-    expect(new Set(drawn.map((c) => JSON.stringify(c))).size).toBe(8);
-    expect(new Set(drawn.map((c) => c[0].args[0])).size).toBe(8);
+    expect(new Set(drawn.map((c) => JSON.stringify(c))).size).toBe(10);
+    expect(new Set(drawn.map((c) => c[0].args[0])).size).toBe(10);
     for (const c of drawn) expect(c.some((x) => x.name === "fillText" || x.name === "strokeText")).toBe(false);
   });
 
