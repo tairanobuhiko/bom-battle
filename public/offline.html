@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ボムバトル</title>
+  <meta name="theme-color" content="#1f2430">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <!-- インターネットにつながっていないときに、Service Worker が出す画面。ほかのファイルがなくても出せるように、CSS はここに書く -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #1f2430; color: #f4f4f4; font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+    main { height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px 12px; text-align: center; }
+    img { width: min(70vw, 300px); height: auto; }
+    /* 字は、空白のところでだけ折り返す（「ん」だけが次の行に落ちないように） */
+    p { margin: 0; font-size: 22px; font-weight: bold; word-break: keep-all; }
+    p.sub { font-size: 18px; font-weight: normal; color: #c8cedb; }
+    button { font: inherit; font-size: 26px; padding: 16px 32px; min-width: 240px; border: none; border-radius: 16px; color: #1f2430; background: #ffd166; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/images/title-logo.webp" alt="ボムバトル" width="768" height="512">
+    <p>インターネットに つながって いません</p>
+    <p class="sub">つながったら、もういちど ためしてね</p>
+    <button onclick="location.reload()">もういちど</button>
+  </main>
+</body>
+</html>

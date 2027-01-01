@@ -19,14 +19,24 @@ Cloudflare の無料プランだけで動くので、費用は0円です。
 
 色は入った順に、あか・あお・きいろ・みどり になります。
 
-### スマホのホーム画面に置く
+### スマホのホーム画面に置く（アプリにする）
 
-ホーム画面にアイコンを置くと、次からはアイコンを押すだけで開けます。
+ホーム画面にアイコンを置くと、次からはアイコンを押すだけで開けます。アイコンから開くと、アドレスの欄が出ない、画面いっぱいの表示になります。
 
-- iPhone（Safari）: ゲームのアドレスを開き、画面の下の共有ボタン（四角から上に矢印が出ている形）を押して、「ホーム画面に追加」を押します
-- Android（Chrome）: ゲームのアドレスを開き、右上の「︙」を押して、「ホーム画面に追加」を押します
+- **Android（Chrome）**
+  1. ゲームのアドレスを開きます
+  2. 「へやに はいる」の下に、白い「ホームがめんに おく」ボタンが出ます。押します
+  3. 出てきた画面で「インストール」を押します
+  - ボタンが出ないときは、右上の「︙」を押して、「ホーム画面に追加」か「アプリをインストール」を押します
+- **iPhone（Safari）**
+  1. ゲームのアドレスを開きます。「へやに はいる」の下に、手順が出ます
+  2. 共有ボタン（四角から上に矢印が出ている形）を押します。画面の下に見当たらないときは、「…」を押すと出てきます
+  3. 「ホーム画面に追加」を押し、右上の「追加」を押します
+- **PC（Chrome）**: 「ホームがめんに おく」ボタンを押し、「インストール」を押します
 
-ホーム画面のアイコンから開くと、アドレスの欄が出ない、画面いっぱいの表示になります。
+ボタンと手順は、ホーム画面のアイコンから開いたときには出ません。
+
+2回目からは、画面のファイル（絵や、動きのプログラム）をスマホに取っておくので、少し速く開きます。インターネットにつながっていないときにアイコンから開くと、「インターネットに つながって いません」の画面が出ます。ゲームはインターネットにつながっているときだけ遊べます。
 
 ### 音
 
@@ -74,6 +84,10 @@ Cloudflare の無料プランだけで動くので、費用は0円です。
 - **「つなぎなおしています」と出た**: 電波が弱いか、サーバーが入れ替わったところです。少し待つと、同じキャラで戻ります
 - **「ほかの がめんで つながっています」と出た**: 同じスマホの別のタブで、同じ部屋を開いています。いま使っている画面で、もう一度番号を入れて入ってください
 - **「いまは つながりません。あとで ためしてね」と出た**: その日の無料枠を使い切ったかもしれません。日本時間の朝9時に戻ります。お金はかかりません
+- **「インターネットに つながって いません」と出た**: スマホがインターネットにつながっていません。Wi-Fi か電波を確かめてから、「もういちど」を押します
+- **公開し直したのに、画面が新しくならない**: ふつうは、ゲームを開き直すだけで新しくなります（開くたびに、新しい版が出ていないかを確かめます）。変わらないときは、次を順に試します
+  1. ゲームを終わらせてから開き直します。ホーム画面のアイコンから開いたときは、画面の下のはしから上へゆっくりなぞってアプリの一覧を出し、ゲームを上へはらって終わらせます（Android は、画面の下の「■」や、下から上へなぞる操作で一覧を出します）
+  2. それでも変わらないときは、ホーム画面のアイコンを長押しして消し、もう一度「スマホのホーム画面に置く」の手順で置き直します
 
 ---
 
@@ -265,6 +279,8 @@ CI が一度動いたあとにします。一度も動いていないと、手�
 
 手元で試すときは http なので、「試合中に画面を消さない」機能は動きません。公開したアドレス（https）では動きます。
 
+PC で http://localhost:8787 を開いたときは、画面のファイルを取っておく機能（Service Worker）も動きます。`npm run dev` を動かしたまま `public` の CSS や画像を書き換えたときは、別のターミナルで `npm run build:client` を入力してから、画面を開き直してください（版の名前が変わり、新しいファイルを取り直します）。スマホから `http://（PC のアドレス）:8787` で開いたときは、この機能は動きません（https ではないため）。
+
 テストを流すときは `npm test` を入力します。PR を作ると、GitHub の上でも自動で流れます（「自動のテストと公開」）。
 
 ---
@@ -355,7 +371,8 @@ main にマージすると自動で公開され、そのときは差し替えの
 | `favicon.ico` | ブラウザのタブのアイコン | ico（16、32、48px 入り） |
 | `icons/favicon-32.png` | 同上（PNG を使うブラウザ向け） | PNG、32×32px |
 | `apple-touch-icon.png` | iPhone の「ホーム画面に追加」 | PNG、180×180px |
-| `icons/app-icon-192.png`、`icons/app-icon-512.png` | Android の「ホーム画面に追加」 | PNG、192×192px と 512×512px |
+| `icons/app-icon-192.png`、`icons/app-icon-512.png` | Android と PC の「ホーム画面に追加」 | PNG、192×192px と 512×512px |
+| `icons/app-icon-maskable-192.png`、`icons/app-icon-maskable-512.png` | Android のホーム画面のアイコン（丸などの形に切り抜かれる） | PNG、192×192px と 512×512px。キャラなどの大事なところを、真ん中の円（直径が横幅の8割）の中に収め、周りを背景の色で埋める |
 
 ### 手順
 
@@ -393,3 +410,9 @@ main にマージすると自動で公開され、そのときは差し替えの
 - secret の入れ方（Creating secrets for a repository）: https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets
 - マージの制限の設定（Creating a branch protection rule）: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule
 - 持ち主も制限を受けるようにする（Do not allow bypassing the above settings）: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
+- つながっていないときの画面（The service worker code）: https://web.dev/articles/offline-fallback-page
+- Cloudflare が画面のファイルにつける既定の指定（Default headers。毎回「変わったか」を確かめる）: https://developers.cloudflare.com/workers/static-assets/headers/
+- Service Worker 自身の更新は HTTP のキャッシュを使わない（updateViaCache の Value）: https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerRegistration/updateViaCache
+- Android の切り抜けるアイコン（Are my current icons ready?。大事なところは半径が横幅の40%の円に入れる）: https://web.dev/articles/maskable-icon
+- インストールのボタン（beforeinstallprompt。使えるブラウザは限られる）: https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeinstallprompt_event
+- iPhone でのインストール（Installation from browser UI）: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable

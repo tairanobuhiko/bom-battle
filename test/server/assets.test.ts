@@ -1,6 +1,7 @@
 import { SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import html from "../../public/index.html?raw";
+import offline from "../../public/offline.html?raw";
 import css from "../../public/style.css?raw";
 
 const get = (path: string) => SELF.fetch(`https://bom.test${path}`);
@@ -37,11 +38,12 @@ describe("画像と、ホーム画面に追加したときのアイコン", () =
       start_url: string;
       display: string;
       orientation: string;
-      icons: { src: string; sizes: string; type: string }[];
+      icons: { src: string; sizes: string; type: string; purpose?: string }[];
     };
     expect(m).toMatchObject({ name: "ボムバトル", short_name: "ボムバトル", start_url: "/", display: "standalone", orientation: "portrait" });
-    expect(m.icons.map((i) => i.sizes).sort()).toEqual(["192x192", "512x512"]);
-    for (const icon of m.icons) {
+    const anyIcons = m.icons.filter((i) => !("purpose" in i));
+    expect(anyIcons.map((i) => i.sizes).sort()).toEqual(["192x192", "512x512"]);
+    for (const icon of anyIcons) {
       const res = await get(icon.src);
       expect(res.headers.get("content-type"), icon.src).toBe("image/png");
       await res.arrayBuffer();
@@ -70,5 +72,45 @@ describe("画像と、ホーム画面に追加したときのアイコン", () =
   it("元の大きな絵と、使わない闘技場の絵は、public に置かない", () => {
     const files = Object.keys(import.meta.glob("../../public/**/*.{png,webp,ico}"));
     expect(files.filter((f) => /master|1024|arena/.test(f))).toEqual([]);
+  });
+});
+
+/** PNG の幅と高さ（IHDR の16〜23バイト目） */
+const pngSize = (buf: ArrayBuffer) => {
+  const v = new DataView(buf);
+  return `${v.getUint32(16)}x${v.getUint32(20)}`;
+};
+
+describe("PWA（アプリとしてインストールする）", () => {
+  it("マニフェストに、Android 用の切り抜けるアイコン（maskable）が 192px と 512px であり、書いた大きさの PNG として配られる", async () => {
+    const m = (await (await get("/manifest.webmanifest")).json()) as { icons: { src: string; sizes: string; type: string; purpose?: string }[] };
+    const maskable = m.icons.filter((i) => i.purpose === "maskable");
+    expect(maskable.map((i) => i.sizes).sort()).toEqual(["192x192", "512x512"]);
+    for (const icon of maskable) {
+      const res = await get(icon.src);
+      expect(res.headers.get("content-type"), icon.src).toBe("image/png");
+      expect(pngSize(await res.arrayBuffer()), icon.src).toBe(icon.sizes);
+    }
+  });
+
+  it("「つながっていません」の画面は、ほかのファイルがなくても出せるように、CSS を中に書き、JS のファイルを読まない", () => {
+    expect(offline).toContain("インターネットに つながって いません");
+    expect(offline).toMatch(/<style>[\s\S]+<\/style>/);
+    expect(offline).not.toMatch(/<link rel="stylesheet"/);
+    expect(offline).not.toMatch(/<script[^>]*src=/);
+    expect(offline).toMatch(/<button[^>]*onclick="location\.reload\(\)"[^>]*>もういちど<\/button>/);
+  });
+
+  it("「つながっていません」の画面は、HTML として配られる", async () => {
+    const res = await get("/offline.html");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toMatch(/text\/html/);
+    expect(await res.text()).toContain("インターネットに つながって いません");
+  });
+
+  it("ホーム画面に「ホームがめんに おく」ボタンと、iPhone 用の手順の場所があり、始めは隠れている", () => {
+    const top = html.match(/<section id="screen-top"[\s\S]*?<\/section>/)?.[0] ?? "";
+    expect(top).toMatch(/<button id="btn-install"[^>]*data-text="install"[^>]*hidden/);
+    expect(top).toMatch(/<p id="install-howto"[^>]*data-text="installIos"[^>]*hidden/);
   });
 });
