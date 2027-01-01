@@ -29,6 +29,10 @@ export interface Player {
   facing: Dir;
   /** そのラウンドで取ったアイテムの数。取ったときの音を鳴らすのに使う */
   pickups: number;
+  /** やられたあとに、このラウンドで投げ込めるボムの残り */
+  throwsLeft: number;
+  /** やられた人が、投げる予定のマス（1回目にタップしたマス）。全員の画面で赤く見せる */
+  aim: { x: number; y: number } | null;
 }
 
 export interface Bomb {
@@ -41,6 +45,8 @@ export interface Bomb {
   pierce?: boolean;
   /** リモコンボム。置いたときにリモコンボムを持っていたら true。置いた人がやられると false に戻り、時間で爆発する */
   remote?: boolean;
+  /** やられた人が投げ込んだボム。これが盤面にある間は、その人は次を投げ込めない */
+  thrown?: boolean;
   /** キックで滑っている途中。progressMs は、次のマスへ向かって進んだ時間 */
   slide?: { dir: Dir; progressMs: number };
   /**
@@ -86,4 +92,6 @@ export interface PlayerInput {
   bomb: boolean;
   /** リモコンボムを爆発させる操作 */
   detonate: boolean;
+  /** やられた人が、ボムを投げ込むマス */
+  throwAt: { x: number; y: number } | null;
 }

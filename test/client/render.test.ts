@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawRound, type BoardPen } from "../../src/client/render";
+import { AIM, drawRound, type BoardPen } from "../../src/client/render";
 import { toPublicRound } from "../../src/game/round";
 import type { Bomb } from "../../src/game/types";
 import { fromAscii } from "../game/helpers";
@@ -40,5 +40,35 @@ describe("盤面のボム", () => {
       expect(y - r).toBeGreaterThanOrEqual(1 * T);
       expect(y + r).toBeLessThanOrEqual(2 * T);
     }
+  });
+});
+
+describe("やられた人が投げる予定のマス", () => {
+  const drawAim = (aim: { x: number; y: number } | null) => {
+    const s = fromAscii(["#####", "#1..#", "#...#", "#..2#", "#####"]);
+    s.players[0].alive = false;
+    s.players[0].aim = aim;
+    return record((p) => drawRound(p as BoardPen, toPublicRound(s), { selfId: "p2", tilePx: T, nowMs: 0, sinceMs: 0, colors: {} }));
+  };
+  /** そのメソッドを呼んだときに、直前に設定されていた色 */
+  const styleAt = (calls: ReturnType<typeof drawAim>, i: number, prop: string) =>
+    calls.slice(0, i).reverse().find((c) => c.name === `${prop}=`)?.args[0];
+
+  it("投げる予定のマスを赤くぬり、赤い枠で囲む（生きている人の画面にも出す）", () => {
+    const calls = drawAim({ x: 2, y: 2 });
+    const fill = calls.findIndex((c) => c.name === "fillRect" && c.args.join() === [2 * T, 2 * T, T, T].join() && styleAt(calls, calls.indexOf(c), "fillStyle") === AIM.fill);
+    expect(fill).toBeGreaterThanOrEqual(0);
+    const frame = calls.findIndex((c) => c.name === "strokeRect" && styleAt(calls, calls.indexOf(c), "strokeStyle") === AIM.line);
+    expect(frame).toBeGreaterThanOrEqual(0);
+    const [x, y, w, h] = calls[frame].args as number[];
+    expect(x).toBeGreaterThanOrEqual(2 * T);
+    expect(y).toBeGreaterThanOrEqual(2 * T);
+    expect(x + w).toBeLessThanOrEqual(3 * T);
+    expect(y + h).toBeLessThanOrEqual(3 * T);
+  });
+
+  it("投げる予定のマスがないときは、赤くぬらない", () => {
+    const calls = drawAim(null);
+    expect(calls.some((c) => c.name === "fillStyle=" && c.args[0] === AIM.fill)).toBe(false);
   });
 });

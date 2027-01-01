@@ -79,6 +79,8 @@ export function createRound(playerIds: string[], rng: () => number): RoundState 
     remote: false,
     facing: "down",
     pickups: 0,
+    throwsLeft: CONFIG.THROW_BOMBS,
+    aim: null,
   }));
 
   return { width: w, height: h, tiles, hiddenItems, items: [], bombs: [], blasts: [], players, elapsedMs: 0, ringsClosed: 0, result: null };

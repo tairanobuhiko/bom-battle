@@ -14,6 +14,10 @@ export const TEXT = {
   portrait: "たてむきに してね",
   self: "じぶん",
   out: "やられた！",
+  throwReady: "うえの マスを タップしてね",
+  throwAimed: "あかい マスを もういちど タップ",
+  throwWait: "ばくはつしたら また なげられるよ",
+  throwEmpty: "もう なげられないよ",
   draw: "ひきわけ",
   wall: "かべが せまる！",
   offline: "いまは つながりません。あとで ためしてね",
@@ -59,3 +63,6 @@ export function parseRoomPath(path: string): string | null {
 export function backoffMs(attempt: number): number {
   return Math.min(1000 * 2 ** attempt, 5000);
 }
+
+/** やられた人が、このラウンドで投げ込めるボムの残り */
+export const throwLeftText = (n: number) => `のこり ${n}こ`;

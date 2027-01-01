@@ -11,7 +11,8 @@ import {
   showOverlay, showScreen,
 } from "./screens";
 import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
-import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT } from "./text";
+import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
+import { canTapToThrow, throwHint, tileAt } from "./throw";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
 type State = Extract<ServerMessage, { t: "state" }>;
@@ -66,6 +67,14 @@ function frame(now: number): void {
     const me = st.round.players.find((p) => p.id === app.selfId);
     $("outmsg").hidden = !me || me.alive || st.phase !== "playing";
     $("detonate").hidden = !me?.alive || st.phase !== "playing" || !hasRemoteBombs(st.round.bombs, me.id);
+    const hint = throwHint(st.round, app.selfId, st.phase);
+    const throwMsg = $("throwmsg");
+    throwMsg.hidden = hint === null;
+    if (hint) {
+      const lines = { ready: TEXT.throwReady, aimed: TEXT.throwAimed, wait: TEXT.throwWait, empty: TEXT.throwEmpty };
+      const text = hint.kind === "empty" ? lines.empty : `${lines[hint.kind]}\n${throwLeftText(hint.left)}`;
+      if (throwMsg.textContent !== text) throwMsg.textContent = text;
+    }
   }
   sound.bgm(bgmFor(currentScreen(), app.lastState?.phase ?? null, app.lastState?.round.elapsedMs ?? 0));
   requestAnimationFrame(frame);
@@ -233,6 +242,15 @@ function init(): void {
     onBomb: () => app.conn?.send({ t: "bomb" }),
     detonate: $("detonate"),
     onDetonate: () => app.conn?.send({ t: "detonate" }),
+  });
+  // やられた人は、盤面のマスをタップ（PC はクリック）して、ボムを投げ込む。1回目で投げる予定のマスになり、同じマスの2回目で投げる（サーバーが決める）
+  board.addEventListener("pointerdown", (e) => {
+    const st = app.lastState;
+    if (!st || !canTapToThrow(throwHint(st.round, app.selfId, st.phase))) return;
+    const at = tileAt(e.clientX, e.clientY, board.getBoundingClientRect());
+    if (!at) return;
+    e.preventDefault();
+    app.conn?.send({ t: "throw", x: at.x, y: at.y });
   });
   window.addEventListener("resize", resizeBoard);
 
