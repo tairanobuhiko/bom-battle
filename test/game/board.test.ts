@@ -26,7 +26,7 @@ describe("盤面の生成", () => {
     expect(s.players.map((p) => [p.id, p.slot, p.x, p.y])).toEqual([
       ["a", 0, 1, 1], ["b", 1, 13, 1], ["c", 2, 1, 11], ["d", 3, 13, 11],
     ]);
-    expect(s.players[0]).toMatchObject({ alive: true, move: null, maxBombs: 1, fire: 2, speedLevel: 0, wallPass: false, kick: false, punch: false, pierce: false, remote: false, facing: "down", pickups: 0 });
+    expect(s.players[0]).toMatchObject({ alive: true, move: null, maxBombs: 1, fire: 2, speedLevel: 0, wallPass: false, kick: false, punch: false, pierce: false, remote: false, facing: "down", pickups: 0, throwsLeft: 3, aim: null });
   });
 
   it("2人でも四すみ全部のスタート位置と隣の2マスは空いている", () => {

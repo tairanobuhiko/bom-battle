@@ -16,13 +16,23 @@ export function tileAt(
   return { x, y };
 }
 
-/** やられた人の画面の案内。ready は投げ込める、wait は投げ込んだボムの爆発待ち。案内を出さないときは null */
+/**
+ * やられた人の画面の案内と、投げ込めるボムの残り。案内を出さないときは null。
+ * ready はマスを選べる、aimed は投げる予定のマスがある（もう一度タップで投げる）、
+ * wait は投げ込んだボムの爆発待ち、empty はこのラウンドはもう投げられない
+ */
 export function throwHint(
-  round: { players: Pick<Player, "id" | "alive">[]; bombs: Bomb[] },
+  round: { players: Pick<Player, "id" | "alive" | "throwsLeft" | "aim">[]; bombs: Bomb[] },
   selfId: string | null,
   phase: MatchState["phase"],
-): "ready" | "wait" | null {
+): { kind: "ready" | "aimed" | "wait" | "empty"; left: number } | null {
   const me = round.players.find((p) => p.id === selfId);
   if (!me || me.alive || phase !== "playing") return null;
-  return hasThrownBomb(round.bombs, me.id) ? "wait" : "ready";
+  const left = me.throwsLeft;
+  if (left <= 0) return { kind: "empty", left };
+  if (hasThrownBomb(round.bombs, me.id)) return { kind: "wait", left };
+  return { kind: me.aim ? "aimed" : "ready", left };
 }
+
+/** マスのタップを送るか（マスを選べるときと、投げる予定のマスがあるとき） */
+export const canTapToThrow = (hint: ReturnType<typeof throwHint>) => hint?.kind === "ready" || hint?.kind === "aimed";

@@ -11,6 +11,8 @@ export const CONFIG = {
    */
   ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1, pierce: 0.5, remote: 0.5 },
   FUSE_MS: 2500,
+  /** やられた人が、1ラウンドに投げ込めるボムの数 */
+  THROW_BOMBS: 3,
   /** キックしたボムが1マス滑る時間 */
   SLIDE_MS: 100,
   /** パンチでボムを飛ばすマス数と、飛んで見える時間（ゲームの中では一瞬で落ちる） */

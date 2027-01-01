@@ -11,8 +11,8 @@ import {
   showOverlay, showScreen,
 } from "./screens";
 import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
-import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT } from "./text";
-import { throwHint, tileAt } from "./throw";
+import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
+import { canTapToThrow, throwHint, tileAt } from "./throw";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
 type State = Extract<ServerMessage, { t: "state" }>;
@@ -70,8 +70,11 @@ function frame(now: number): void {
     const hint = throwHint(st.round, app.selfId, st.phase);
     const throwMsg = $("throwmsg");
     throwMsg.hidden = hint === null;
-    const hintText = hint === "wait" ? TEXT.throwWait : TEXT.throwReady;
-    if (hint && throwMsg.textContent !== hintText) throwMsg.textContent = hintText;
+    if (hint) {
+      const lines = { ready: TEXT.throwReady, aimed: TEXT.throwAimed, wait: TEXT.throwWait, empty: TEXT.throwEmpty };
+      const text = hint.kind === "empty" ? lines.empty : `${lines[hint.kind]}\n${throwLeftText(hint.left)}`;
+      if (throwMsg.textContent !== text) throwMsg.textContent = text;
+    }
   }
   sound.bgm(bgmFor(currentScreen(), app.lastState?.phase ?? null, app.lastState?.round.elapsedMs ?? 0));
   requestAnimationFrame(frame);
@@ -240,10 +243,10 @@ function init(): void {
     detonate: $("detonate"),
     onDetonate: () => app.conn?.send({ t: "detonate" }),
   });
-  // やられた人は、盤面のマスをタップ（PC はクリック）して、ボムを投げ込む
+  // やられた人は、盤面のマスをタップ（PC はクリック）して、ボムを投げ込む。1回目で投げる予定のマスになり、同じマスの2回目で投げる（サーバーが決める）
   board.addEventListener("pointerdown", (e) => {
     const st = app.lastState;
-    if (!st || throwHint(st.round, app.selfId, st.phase) !== "ready") return;
+    if (!st || !canTapToThrow(throwHint(st.round, app.selfId, st.phase))) return;
     const at = tileAt(e.clientX, e.clientY, board.getBoundingClientRect());
     if (!at) return;
     e.preventDefault();

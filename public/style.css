@@ -58,7 +58,9 @@ button:disabled { opacity: 0.4; }
 
 #outmsg { position: absolute; top: 18%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: bold; color: #ef476f; text-shadow: 0 2px 6px #000; pointer-events: none; }
 /* やられた人への、ボムを投げ込める案内。盤面を隠さないように、やられた人が使わないなぞる場所の上の方に出す */
-#throwmsg { position: absolute; top: 20px; left: 0; right: 0; padding: 0 8px; text-align: center; font-size: 16px; font-weight: bold; color: #ffffff; pointer-events: none; }
+/* やられた人は歩けないので、案内が出ている間は、なぞる場所の説明を隠す */
+#controls:has(#throwmsg:not([hidden])) .pad-hint { visibility: hidden; }
+#throwmsg { position: absolute; top: 20px; left: 0; right: 0; padding: 0 8px; text-align: center; font-size: 16px; font-weight: bold; line-height: 1.6; white-space: pre-line; color: #ffffff; pointer-events: none; }
 #message { position: fixed; top: 12px; left: 12px; right: 12px; padding: 12px; border-radius: 12px; background: #ef476f; color: #fff; font-size: 18px; text-align: center; }
 /* 横向きのスマホでは「たてむきに してね」を全面に出す（PC では出さない） */
 #portrait { display: none; }

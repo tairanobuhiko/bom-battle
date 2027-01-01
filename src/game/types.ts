@@ -29,6 +29,10 @@ export interface Player {
   facing: Dir;
   /** そのラウンドで取ったアイテムの数。取ったときの音を鳴らすのに使う */
   pickups: number;
+  /** やられたあとに、このラウンドで投げ込めるボムの残り */
+  throwsLeft: number;
+  /** やられた人が、投げる予定のマス（1回目にタップしたマス）。全員の画面で赤く見せる */
+  aim: { x: number; y: number } | null;
 }
 
 export interface Bomb {

@@ -19,6 +19,9 @@ const COLOR = {
   warn: "rgba(239, 71, 111, 0.55)",
 };
 
+/** やられた人が投げる予定のマス。点滅する壁の予告と見分けられるように、点滅させずに濃い赤の枠で囲む */
+export const AIM = { fill: "rgba(230, 57, 70, 0.45)", line: "#d00000" };
+
 /** 盤面を描くのに使う Canvas の機能だけ。CanvasRenderingContext2D をそのまま渡せる */
 export interface BoardPen extends Pen {
   font: string;
@@ -74,6 +77,16 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
         ctx.fillRect(px, py, t, t);
       }
     }
+  }
+
+  // やられた人が投げる予定のマス。全員の画面に出す（生きている人が逃げられるように）
+  for (const p of round.players) {
+    if (!p.aim) continue;
+    ctx.fillStyle = AIM.fill;
+    ctx.fillRect(p.aim.x * t, p.aim.y * t, t, t);
+    ctx.strokeStyle = AIM.line;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(p.aim.x * t + 1.5, p.aim.y * t + 1.5, t - 3, t - 3);
   }
 
   for (const it of round.items) drawItemIcon(ctx, it.x * t, it.y * t, t, it.kind);

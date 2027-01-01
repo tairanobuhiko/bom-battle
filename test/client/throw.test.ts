@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { throwHint, tileAt } from "../../src/client/throw";
+import { TEXT, throwLeftText } from "../../src/client/text";
+import { canTapToThrow, throwHint, tileAt } from "../../src/client/throw";
 import type { Bomb, Player } from "../../src/game/types";
 import { CONFIG } from "../../src/shared/config";
 
 const rect = { left: 10, top: 100, width: 24 * CONFIG.BOARD_W, height: 24 * CONFIG.BOARD_H };
-const me = (alive: boolean) => ({ id: "me", alive }) as Player;
+const me = (alive: boolean, more: Partial<Player> = {}) => ({ id: "me", alive, throwsLeft: 3, aim: null, ...more }) as Player;
 const bomb = (ownerId: string, thrown?: boolean): Bomb => ({ x: 1, y: 1, ownerId, fuseMs: 1000, fire: 2, ...(thrown ? { thrown } : {}) });
 
 describe("盤面のタップで、ボムを投げ込むマスを決める", () => {
@@ -22,12 +23,18 @@ describe("盤面のタップで、ボムを投げ込むマスを決める", () =
 });
 
 describe("やられた人の画面の案内", () => {
-  it("試合中にやられていて、投げ込んだボムが盤面にないときは「なげられる」", () => {
-    expect(throwHint({ players: [me(false)], bombs: [bomb("me")] }, "me", "playing")).toBe("ready");
+  it("投げる予定のマスがないときは「マスを タップ」、あるときは「もう いちど タップ」。残りの数もつける", () => {
+    expect(throwHint({ players: [me(false)], bombs: [bomb("me")] }, "me", "playing")).toEqual({ kind: "ready", left: 3 });
+    expect(throwHint({ players: [me(false, { aim: { x: 1, y: 2 } })], bombs: [] }, "me", "playing")).toEqual({ kind: "aimed", left: 3 });
   });
 
   it("投げ込んだボムが盤面にあるときは「ばくはつを まつ」", () => {
-    expect(throwHint({ players: [me(false)], bombs: [bomb("me", true)] }, "me", "playing")).toBe("wait");
+    expect(throwHint({ players: [me(false, { throwsLeft: 2 })], bombs: [bomb("me", true)] }, "me", "playing")).toEqual({ kind: "wait", left: 2 });
+  });
+
+  it("3個投げ終わったら「もう なげられない」（最後のボムが盤面にあっても）", () => {
+    expect(throwHint({ players: [me(false, { throwsLeft: 0 })], bombs: [] }, "me", "playing")).toEqual({ kind: "empty", left: 0 });
+    expect(throwHint({ players: [me(false, { throwsLeft: 0 })], bombs: [bomb("me", true)] }, "me", "playing")).toEqual({ kind: "empty", left: 0 });
   });
 
   it("生きているとき、試合中でないとき、自分がいないときは、案内を出さない", () => {
@@ -36,9 +43,16 @@ describe("やられた人の画面の案内", () => {
     expect(throwHint({ players: [me(false)], bombs: [] }, "other", "playing")).toBeNull();
   });
 
-  it("案内の字は、ひらがなを多くして書く", async () => {
-    const { TEXT } = await import("../../src/client/text");
-    expect(TEXT.throwReady).toBe("うえの マスを タップして ボムを なげよう");
-    expect(TEXT.throwWait).toBe("ボムが ばくはつしたら また なげられるよ");
+  it("マスのタップを送るのは、マスを選べるときと、投げる予定のマスがあるときだけ", () => {
+    expect([canTapToThrow({ kind: "ready", left: 3 }), canTapToThrow({ kind: "aimed", left: 1 })]).toEqual([true, true]);
+    expect([canTapToThrow({ kind: "wait", left: 2 }), canTapToThrow({ kind: "empty", left: 0 }), canTapToThrow(null)]).toEqual([false, false, false]);
+  });
+
+  it("案内の字は、ひらがなを多くして書く", () => {
+    expect(TEXT.throwReady).toBe("うえの マスを タップしてね");
+    expect(TEXT.throwAimed).toBe("あかい マスを もういちど タップ");
+    expect(TEXT.throwWait).toBe("ばくはつしたら また なげられるよ");
+    expect(TEXT.throwEmpty).toBe("もう なげられないよ");
+    expect(throwLeftText(3)).toBe("のこり 3こ");
   });
 });
