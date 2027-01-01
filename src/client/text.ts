@@ -29,6 +29,8 @@ export const TEXT = {
   detonate: "ばくはつ",
   soundOn: "おと オン",
   soundOff: "おと オフ",
+  install: "ホームがめんに おく",
+  installIos: "きょうゆう メニューの「ホームがめんに ついか」で ホームがめんに おけるよ",
 } as const;
 
 /** slot 0〜3 の色（あか、あお、きいろ、みどり） */

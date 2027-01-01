@@ -6,6 +6,7 @@ import { createAudio } from "./audio";
 import { attachControls } from "./controls";
 import { connectRoom, isFormerMember, roomExists, type ConnStatus } from "./net";
 import { drawRound } from "./render";
+import { installOffer, isIos } from "./install";
 import {
   currentScreen, fillTexts, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage, showNameScreen,
   showOverlay, showScreen,
@@ -221,6 +222,35 @@ async function onGo(): Promise<void> {
   connect(code, false, name);
 }
 
+/** ホーム画面の「ホームがめんに おく」。Android の Chrome などはボタンでインストールの画面を出し、iPhone は手順を出す */
+function setupInstall(): void {
+  type PromptEvent = Event & { prompt(): Promise<unknown> };
+  let promptEvent: PromptEvent | null = null;
+  let installed = matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+  const ios = isIos(navigator.userAgent, navigator.maxTouchPoints);
+  const show = () => {
+    const offer = installOffer({ installed, ios, canPrompt: promptEvent !== null });
+    $("btn-install").hidden = offer !== "button";
+    $("install-howto").hidden = offer !== "ios";
+  };
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    promptEvent = e as PromptEvent;
+    show();
+  });
+  window.addEventListener("appinstalled", () => {
+    installed = true;
+    show();
+  });
+  $("btn-install").onclick = () => {
+    const p = promptEvent;
+    promptEvent = null;
+    show();
+    void p?.prompt();
+  };
+  show();
+}
+
 function init(): void {
   fillTexts();
   const saved = localStorage.getItem(NAME_KEY) ?? "";
@@ -268,6 +298,10 @@ function init(): void {
   }
   resizeBoard();
   requestAnimationFrame(frame);
+
+  setupInstall();
+  // 画面のファイルを取っておき、つながっていないときの画面を出す（HTTPS と localhost でだけ動く）
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 
   // /r/1234 で開いたら、番号が入った状態で名前の画面に進む
   const code = parseRoomPath(location.pathname);
