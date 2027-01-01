@@ -1,9 +1,9 @@
 // 盤面の描画。絵の素材は使わず、Canvas の図形だけで描く
 import { ringOf } from "../game/rings";
 import type { PublicRound } from "../game/round";
-import type { ItemKind } from "../game/types";
 import { CONFIG } from "../shared/config";
 import { playerDrawPos } from "./dpad";
+import { drawItemIcon } from "./icons";
 import { TEXT } from "./text";
 
 const COLOR = {
@@ -17,12 +17,6 @@ const COLOR = {
   blastInner: "#fff3b0",
   bomb: "#2b2d42",
   warn: "rgba(239, 71, 111, 0.55)",
-};
-
-const ITEM_LOOK: Record<ItemKind, { bg: string; label: string }> = {
-  bomb: { bg: "#4a4e69", label: "ぼ" },
-  fire: { bg: "#f77f00", label: "ほ" },
-  speed: { bg: "#00a6d6", label: "く" },
 };
 
 export interface DrawOptions {
@@ -72,7 +66,7 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
     }
   }
 
-  for (const it of round.items) drawItem(ctx, it.x * t, it.y * t, t, it.kind);
+  for (const it of round.items) drawItemIcon(ctx, it.x * t, it.y * t, t, it.kind);
 
   for (const b of round.bombs) {
     const pulse = 1 + 0.06 * Math.sin(o.nowMs / 120);
@@ -103,18 +97,6 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
     drawCharacter(ctx, pos.x * t + t / 2, pos.y * t + t / 2, t, o.colors[p.id] ?? "#ffffff", p.move?.dir ?? "down");
     if (p.id === o.selfId) drawSelfLabel(ctx, pos.x * t + t / 2, pos.y * t - t * 0.1, t);
   }
-}
-
-function drawItem(ctx: CanvasRenderingContext2D, px: number, py: number, t: number, kind: ItemKind): void {
-  const look = ITEM_LOOK[kind];
-  ctx.fillStyle = look.bg;
-  roundRect(ctx, px + t * 0.12, py + t * 0.12, t * 0.76, t * 0.76, t * 0.18);
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `bold ${Math.round(t * 0.5)}px sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(look.label, px + t / 2, py + t / 2 + 1);
 }
 
 /** 丸い体に目をつけたキャラ。目は進む向きを見る */
@@ -150,14 +132,4 @@ function drawSelfLabel(ctx: CanvasRenderingContext2D, cx: number, bottom: number
   ctx.strokeText(TEXT.self, cx, bottom);
   ctx.fillStyle = "#ffffff";
   ctx.fillText(TEXT.self, cx, bottom);
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
 }
