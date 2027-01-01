@@ -1,0 +1,52 @@
+# PR を作ったときと main にマージしたときに、型チェック、テスト、ビルドを流す。
+# main のときは、全部通ったら本番に公開する（差し替えの音は GitHub にないので、ここからの公開には入らない）
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# このワークフローがリポジトリに対してできることを、読むだけにする
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: 部品を入れる
+        run: npm ci
+      - name: 型チェック
+        run: npm run typecheck
+      - name: テスト
+        run: npm test
+      - name: ビルド
+        run: npm run build:client
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: 部品を入れる
+        run: npm ci
+      - name: ビルド
+        run: npm run build:client
+      # npm run deploy は、wrangler.jsonc に account_id がないと止まる（手元で、ほかのアカウントに公開しないため）。
+      # ここでは account_id を secret から渡すので、wrangler deploy を直接動かす
+      - name: 公開
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -147,10 +147,91 @@ npm run deploy
 
 ### 2回目からの公開
 
+次の「自動のテストと公開」の準備を済ませると、main にマージするだけで公開されます。
+
+手元から公開するときは、次を入力します。
+
 ```
 cd （bom-battle を置いたフォルダ）
 npm run deploy
 ```
+
+---
+
+## 自動のテストと公開（GitHub Actions）
+
+GitHub の「Actions」という機能で、次のことを自動でします（設定は `.github/workflows/ci.yml`）。公開しているリポジトリなので、お金はかかりません。
+
+| いつ | すること | 画面での名前 |
+|---|---|---|
+| PR を作ったとき、PR のブランチにプッシュしたとき | 型チェック、テスト、ビルド | check |
+| main にマージしたとき | 上と同じものを流し、全部通ったら本番に公開する | check、deploy |
+
+### 準備（はじめての1回）
+
+次の4つを順にします。準備が終わる前に main にマージすると、deploy が失敗と出ます。公開されないだけで、ほかに困ることはありません。
+
+#### 準備1: 一度、手元から公開しておく
+
+上の「公開のしかた」の手順1〜5を済ませます。
+はじめての公開では `workers.dev` のサブドメインを聞かれますが、自動の公開では答えられないためです。
+
+#### 準備2: Cloudflare で API トークンを作る
+
+API トークンは、GitHub が Cloudflare に公開するときに使う、パスワードのような文字列です。
+
+1. ブラウザで https://dash.cloudflare.com/?to=/:account/api-tokens を開きます
+   - bom-battle 用の新しいアカウントでログインします。アカウントを選ぶ画面が出たら、bom-battle 用のアカウントを選びます
+2. 「Create Token」を押します
+3. 「Permission policies」の「Custom」を開き、「Edit Cloudflare Workers」を選びます
+4. トークンの名前の欄に `bom-battle-github` と入れます
+5. アカウントを選ぶ欄があれば、bom-battle 用のアカウントだけを選びます
+6. 「Continue to summary」を押し、次の画面で「Create Token」を押します
+7. 出てきたトークンをコピーします
+   - トークンは一度しか表示されません。準備3が終わるまで、この画面を閉じないでください
+   - トークンは、ファイルやチャットには貼らないでください
+
+#### 準備3: GitHub に secret を2つ入れる
+
+secret は、GitHub にだけ預けて、ほかの人には見えない値です。
+
+1. ブラウザで https://github.com/tairanobuhiko/bom-battle を開きます
+2. リポジトリの名前の下の「Settings」を押します
+3. 左の「Secrets and variables」を押し、その下の「Actions」を押します
+4. 「Secrets」のタブで「New repository secret」を押します
+5. 「Name」に `CLOUDFLARE_API_TOKEN` と入れ、「Secret」に準備2のトークンを貼って、「Add secret」を押します
+6. もう一度「New repository secret」を押します。「Name」に `CLOUDFLARE_ACCOUNT_ID` と入れ、「Secret」に手順2で調べたアカウント ID を貼って、「Add secret」を押します
+
+名前は、大文字もアンダーバー（`_`）も、このとおりに入れます。
+
+#### 準備4: CI が通らない PR を、マージできないようにする
+
+CI が一度動いたあとにします。一度も動いていないと、手順6で「check」が出てこないためです。
+
+1. リポジトリの「Settings」を押します
+2. 左の「Branches」を押します
+3. 「Branch protection rules」の「Add classic branch protection rule」を押します
+4. 「Branch name pattern」に `main` と入れます
+5. 「Require status checks to pass before merging」にチェックを入れます
+6. 出てきた検索の欄に `check` と入れ、出てきた「check」を選びます
+7. 「Do not allow bypassing the above settings」にもチェックを入れます
+   - 入れないと、リポジトリの持ち主（あなた）は、この決まりを受けません。CI が落ちていてもマージできてしまいます
+8. いちばん下の「Create」を押します
+
+### 結果の見方
+
+- PR の画面のいちばん下（マージのボタンの上）に、CI の結果が出ます。数分かかります
+  - 黄色の丸: 動いている途中です
+  - 緑のチェック: 全部通りました。マージしてよい状態です
+  - 赤いバツ: どこかで失敗しました。「Details」を押すと、どの手順（型チェック、テスト、ビルド）で失敗したかと、そのときの記録が見られます
+- main にマージしたあとの公開は、リポジトリの上の「Actions」タブで見られます。いちばん上の行を押し、deploy が緑のチェックなら公開できています
+
+### 気をつけること
+
+- 自動の公開には、差し替えの音は入りません（音のファイルは GitHub に上げていないため）
+  - 手元から音を入れて公開しても、次に main にマージすると、音のない状態に戻ります。音を使うときは、マージのあとに、音を置いたパソコンからもう一度 `npm run deploy` をします
+- 手元から `npm run deploy` で公開することも、今までどおりできます。最後に公開したものが本番になります
+- API トークンを作り直したときは、準備3と同じ画面で、`CLOUDFLARE_API_TOKEN` の値を新しいトークンに変えます
 
 ---
 
@@ -174,7 +255,7 @@ npm run deploy
 
 手元で試すときは http なので、「試合中に画面を消さない」機能は動きません。公開したアドレス（https）では動きます。
 
-テストを流すときは `npm test` を入力します。
+テストを流すときは `npm test` を入力します。PR を作ると、GitHub の上でも自動で流れます（「自動のテストと公開」）。
 
 ---
 
@@ -182,6 +263,10 @@ npm run deploy
 
 - **`npx wrangler whoami` で、ほかのプロジェクトのアカウントが出る**
   - 環境変数 `CLOUDFLARE_API_TOKEN` が設定されていると、プロファイルより優先されます。ターミナルで `echo $CLOUDFLARE_API_TOKEN` と入力し、何も出ないことを確かめてください
+- **GitHub の Actions で、deploy が赤いバツになる**
+  - 「Details」を押して記録を見ます。`Authentication` や `account` という字があるときは、準備2と準備3を見直します（secret の名前のつづり、トークンの種類、アカウント ID）
+  - `workers.dev` や `subdomain` という字があるときは、準備1（手元から一度公開する）を済ませます
+  - 直したあとは、次に main にマージしたときに公開されます。すぐに公開したいときは、手元から `npm run deploy` をします
 - **`npx wrangler auth` の命令が使えない**（ベータ版のため、命令が変わることがあります）
   - `npx wrangler logout` のあと `npx wrangler login` で、新しいアカウントにログインし直して公開します
   - ほかのプロジェクトで作業するときは、もう一度 `logout` と `login` をして、元のアカウントに戻してください
@@ -219,6 +304,8 @@ npm run deploy
 
 元に戻したいときは、そのファイルを `sounds` フォルダから消して、もう一度 `npm run deploy` をします。
 
+main にマージすると自動で公開され、そのときは差し替えの音が入りません（「自動のテストと公開」の「気をつけること」）。マージのあとは、もう一度このパソコンから `npm run deploy` をしてください。
+
 ### ファイルの名前
 
 | ファイルの名前 | 鳴るとき |
@@ -239,7 +326,7 @@ npm run deploy
 
 ### 気をつけること
 
-- 置いた音のファイルは、GitHub には上がりません（素材サイトの多くは、音のファイルをそのまま配ることを禁止しているためです）。公開するときは、音のファイルを置いたこのパソコンから `npm run deploy` をしてください
+- 置いた音のファイルは、GitHub には上がりません（素材サイトの多くは、音のファイルをそのまま配ることを禁止しているためです）。公開するときは、音のファイルを置いたこのパソコンから `npm run deploy` をしてください。GitHub からの自動の公開では、音が入りません
 - 1つのファイルは 25 MiB まで置けます（Cloudflare の決まり）。ただし、スマホの通信量とメモリを考えて、BGM は1分くらいのくり返しで、1〜2MB くらいにするのがおすすめです。長い曲を置くと、古いスマホではページが読み込み直しになることがあります
 - BGM はくり返し鳴るので、終わりと始まりが自然につながる音にします
 - 短い曲（`jingle-` で始まるファイル）は3秒くらいにします。長いと、次のラウンドの BGM と重なります
@@ -289,3 +376,10 @@ npm run deploy
 - mp3 が鳴るブラウザ（MP3）: https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Audio_codecs
 - ホーム画面に追加したときの名前とアイコン（Deploying a manifest）: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest
 - WebP が使えるブラウザ（Common image file types）: https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Image_types
+- 公開リポジトリの GitHub Actions は無料（Included compute usage and storage）: https://docs.github.com/en/billing/concepts/product-billing/github-actions
+- GitHub Actions から公開する準備（1. Authentication、2. Set up CI/CD）: https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/
+- API トークンの作り方（Create API token。トークンは一度しか表示されない）: https://developers.cloudflare.com/fundamentals/api/get-started/create-token/
+- 公開に使う環境変数（CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID）: https://developers.cloudflare.com/workers/wrangler/system-environment-variables/
+- secret の入れ方（Creating secrets for a repository）: https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets
+- マージの制限の設定（Creating a branch protection rule）: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule
+- 持ち主も制限を受けるようにする（Do not allow bypassing the above settings）: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches
