@@ -1,9 +1,9 @@
-// 盤面の描画。絵の素材は使わず、Canvas の図形だけで描く
+// 盤面の描画。絵の素材は使わず、Canvas の図形だけで描く。DOM の型は使わない（テストから読み込むため）
 import { ringOf } from "../game/rings";
 import type { PublicRound } from "../game/round";
 import { CONFIG } from "../shared/config";
 import { bombDrawPos, playerDrawPos } from "./dpad";
-import { drawItemIcon } from "./icons";
+import { drawBombBody, drawItemIcon, type Pen } from "./icons";
 import { TEXT } from "./text";
 
 const COLOR = {
@@ -19,6 +19,16 @@ const COLOR = {
   warn: "rgba(239, 71, 111, 0.55)",
 };
 
+/** 盤面を描くのに使う Canvas の機能だけ。CanvasRenderingContext2D をそのまま渡せる */
+export interface BoardPen extends Pen {
+  font: string;
+  textAlign: unknown;
+  textBaseline: unknown;
+  strokeRect(x: number, y: number, w: number, h: number): void;
+  fillText(text: string, x: number, y: number): void;
+  strokeText(text: string, x: number, y: number): void;
+}
+
 export interface DrawOptions {
   selfId: string | null;
   tilePx: number;
@@ -29,7 +39,7 @@ export interface DrawOptions {
   colors: Record<string, string>;
 }
 
-export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: DrawOptions): void {
+export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): void {
   const t = o.tilePx;
   const blink = Math.floor(o.nowMs / 250) % 2 === 0;
 
@@ -81,10 +91,8 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
       ctx.arc(cx, pos.y * t + t / 2, t * 0.22, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = COLOR.bomb;
-    ctx.beginPath();
-    ctx.arc(cx, cy, t * 0.36 * pulse, 0, Math.PI * 2);
-    ctx.fill();
+    // 貫通ボムは、トゲトゲのボムにする（普通のボムと見分けられるように）
+    drawBombBody(ctx, cx, cy, t * 0.36 * pulse, COLOR.bomb, !!b.pierce);
     // 残り時間が短いほど赤くなる光
     ctx.fillStyle = b.fuseMs < 800 ? "#ef476f" : "#8d99ae";
     ctx.beginPath();
@@ -122,7 +130,7 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
 }
 
 /** 丸い体に目をつけたキャラ。目は進む向きを見る */
-function drawCharacter(ctx: CanvasRenderingContext2D, cx: number, cy: number, t: number, color: string, dir: string): void {
+function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: string, dir: string): void {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(cx, cy, t * 0.4, 0, Math.PI * 2);
@@ -145,7 +153,7 @@ function drawCharacter(ctx: CanvasRenderingContext2D, cx: number, cy: number, t:
   }
 }
 
-function drawSelfLabel(ctx: CanvasRenderingContext2D, cx: number, bottom: number, t: number): void {
+function drawSelfLabel(ctx: BoardPen, cx: number, bottom: number, t: number): void {
   ctx.font = `bold ${Math.max(10, Math.round(t * 0.42))}px sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "bottom";
