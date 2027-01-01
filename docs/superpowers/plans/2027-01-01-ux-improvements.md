@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** スマホで「なぞって歩く、タップでボム」の操作にし、アイテムを絵にし、BGM と効果音を全員のスマホで鳴らす。
+**Goal:** スマホで「なぞって歩く、タップでボム」の操作にし、アイテムを絵にし、BGM と効果音を全員のスマホで鳴らし、その音をあとで自分の mp3 に差し替えられるようにする。
 
 **Architecture:** 画面側（`src/client`、`public`）だけを変える。サーバー、ゲームのルール、通信の形は変えない。判定のロジック（指の動き、アイテムの絵、音を鳴らす場面、曲のデータ、音の鳴らし方）は DOM を使わない小さなファイルに分け、テストで確かめる。音はファイルを使わず Web Audio API でその場で作る。
 
@@ -13,10 +13,10 @@
 ## Global Constraints
 
 - `src/server`、`src/game`、`src/shared` は変えない（サーバー、ルール、通信の形は今のまま）
-- 音と絵のファイルは使わない。絵は Canvas の図形、音は Web Audio API で作る
+- 音と絵のファイルは同梱しない。絵は Canvas の図形、音は Web Audio API で作る。ユーザーが `public/sounds/` に置いた mp3 だけは使う（Task 5）
 - 曲と絵は、このゲームのために作るオリジナル。既にあるゲームの曲や絵に似せない
 - 画面の文言はすべて `src/client/text.ts` の `TEXT` に置き、ひらがなを中心にする
-- テストから読み込むファイルは DOM の型を使わない（テストは DOM の型のない設定で型チェックされるため）: `gesture.ts`、`icons.ts`、`sound-events.ts`、`music.ts`、`audio.ts`
+- テストから読み込むファイルは DOM の型を使わない（テストは DOM の型のない設定で型チェックされるため）: `gesture.ts`、`icons.ts`、`sound-events.ts`、`music.ts`、`audio.ts`、`sound-files.ts`
 - サーバーへは、向きが変わったときだけ送る（無料枠のため。今と同じ）
 - 各タスクの終わりに `npm test`、`npm run typecheck`、`npm run build:client` がすべて通る
 - コミットは Claude が行い、署名を付けない。プッシュはしない
@@ -29,6 +29,7 @@
 3. つなぎ直した直後の最初の状態 → 前の状態と比べず、音をまとめて鳴らさない（Task 3 の「前の状態がない」テスト、Task 4 でつなぎ直したら前の状態を捨てる）
 4. 音を消したスマホ → 効果音も BGM も短い曲も鳴らない。鳴っている BGM も止まる（Task 4）
 5. ページを開いてまだ画面に触っていない → 音を作らず、エラーにもならない（Task 4）
+6. 差し替えの音の一覧がない、一覧にあるファイルが読めない（壊れている、mp3 でない）→ 作った音を鳴らし、エラーにならない（Task 5）
 
 ---
 
@@ -346,4 +347,91 @@ Expected: すべて通る
 ```bash
 git add src/client/audio.ts src/client/main.ts src/client/screens.ts src/client/text.ts public/index.html public/style.css README.md test/client/audio.test.ts
 git commit -m "feat: BGM と効果音、音を消すボタンを追加"
+```
+
+### Task 5: 自分の音に差し替えられるようにする
+
+**Files:**
+- Create: `src/client/sound-files.ts`、`scripts/sound-list.mjs`、`public/sounds/README.md`
+- Modify: `src/client/audio.ts`、`src/client/main.ts`（必要なら）、`package.json`、`.gitignore`、`README.md`
+- Test: `test/client/sound-files.test.ts`、`test/client/audio.test.ts`
+
+**Interfaces:**
+- Consumes: `Se`、`Bgm`、`Jingle`（Task 3）、`createAudio`、`AudioDeps`、`AudioCtxLike`（Task 4）
+- Produces:
+  - `export const SOUND_FILES: Record<Se | Bgm | Jingle, string>`（`bomb: "se-bomb.mp3"`、`explode: "se-explode.mp3"`、`item: "se-item.mp3"`、`out: "se-out.mp3"`、`warn: "se-warn.mp3"`、`wall: "se-wall.mp3"`、`join: "se-join.mp3"`、`lobby: "bgm-lobby.mp3"`、`match: "bgm-match.mp3"`、`hurry: "bgm-hurry.mp3"`、`win: "jingle-win.mp3"`、`draw: "jingle-draw.mp3"`、`champion: "jingle-champion.mp3"`）
+  - `export function pickSoundFiles(entries: string[]): { use: string[]; unknown: string[] }`（`use` は `SOUND_FILES` にある名前。`unknown` はそれ以外の `.mp3`。mp3 でないファイルは無視する。どちらも名前順）
+  - `sound-files.ts` は実行時の import を持たない（`import type` だけ）。Node が `scripts/sound-list.mjs` から直接読めるようにするため
+  - `AudioDeps` に `fetchList(): Promise<string[]>`（`/sounds/list.json`。読めなければ `[]`）と `fetchFile(name: string): Promise<ArrayBuffer | null>` を足す。`AudioCtxLike` に `decodeAudioData` を足す
+  - `scripts/sound-list.mjs`: `public/sounds/` のファイルを `pickSoundFiles` にかけ、`use` を `public/sounds/list.json` に書く。`unknown` があれば「このファイルは使われません: （名前）。README の「音を差し替える」の名前にしてください」と出す（止めはしない）
+  - `package.json` の `build:client` を `node scripts/sound-list.mjs && esbuild ...` にする。`.gitignore` に `public/sounds/list.json` を足す
+
+- [ ] **Step 1: Write the failing tests**
+
+`test/client/sound-files.test.ts`:
+
+```ts
+it("音ごとにファイルの名前が1つ決まっていて、重ならない", () => {
+  expect(Object.keys(SOUND_FILES).sort()).toEqual(
+    ["bomb", "champion", "draw", "explode", "hurry", "item", "join", "lobby", "match", "out", "wall", "warn", "win"],
+  );
+  expect(new Set(Object.values(SOUND_FILES)).size).toBe(13);
+});
+it("置いたファイルのうち、決まった名前の mp3 だけを使い、ほかの mp3 は知らせる", () => {
+  expect(pickSoundFiles(["se-bomb.mp3", "bgm-Lobby.mp3", "README.md", "list.json", "my.mp3", "bgm-match.mp3"])).toEqual({
+    use: ["bgm-match.mp3", "se-bomb.mp3"],
+    unknown: ["bgm-Lobby.mp3", "my.mp3"],
+  });
+});
+it("README の表に、すべてのファイルの名前が書いてある", () => {
+  for (const f of Object.values(SOUND_FILES)) expect(readme).toContain(`\`${f}\``);
+});
+```
+
+（`readme` は `import readme from "../../README.md?raw"`）
+
+`test/client/audio.test.ts` に足す（にせの `fetchList` と `fetchFile`、`decodeAudioData` を使う。読み込みを待つために `await` を1回はさむ）:
+
+- 「差し替えの音があれば、作った音の代わりにそれを鳴らす」: 一覧に `se-bomb.mp3` → `se("bomb")` でファイルの音（buffer source）を鳴らし、作った音（oscillator）は作らない
+- 「一覧にない音、読めないファイルは、作った音を鳴らす」: `fetchFile` が `null`、または `decodeAudioData` が失敗 → oscillator を作る
+- 「差し替えの BGM は、くり返し鳴らす」: `bgm("lobby")` で buffer source の `loop` が `true`
+- 「速い版がなくて試合の曲があるときは、試合の曲を少し速く鳴らす」: 一覧が `bgm-match.mp3` だけ → `bgm("hurry")` で試合の曲の buffer を `playbackRate.value` 1.15 で鳴らす
+- 「読み込みが終わったとき、その BGM が鳴っていたら差し替えの音に切り替える」
+- 「一覧は最初の1回だけ読む」: `unlock()` を3回 → `fetchList` は1回
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `npx vitest run test/client/sound-files.test.ts test/client/audio.test.ts`
+Expected: FAIL（`src/client/sound-files` が見つからない。足したテストが落ちる）
+
+- [ ] **Step 3: Implement**
+
+- `sound-files.ts` の `SOUND_FILES` と `pickSoundFiles`
+- `audio.ts`: 最初の `unlock` で一覧を読み、一覧にあるファイルを読んで `decodeAudioData` する。音を鳴らすときは、読めたファイルがあればそれを、なければ作った音を使う。ブラウザ用の `fetchList` は `fetch("/sounds/list.json")`、`fetchFile` は `fetch("/sounds/" + name)`。どちらも失敗したら `[]` または `null`
+- `scripts/sound-list.mjs`、`package.json`、`.gitignore`
+- `public/sounds/README.md`: 「ここに決まった名前の mp3 を置くと、その音に替わります。名前の一覧は、bom-battle の README の『音を差し替える』を見てください」
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `npx vitest run test/client/sound-files.test.ts test/client/audio.test.ts`
+Expected: PASS
+
+- [ ] **Step 5: README に「音を差し替える」を書く**
+
+画面操作レベルで書く: 音のファイルを用意する（mp3 にする）→ 表の名前に変える → `public/sounds/` に入れる → `npm run dev` で試す → `npm run deploy` で公開する → 元に戻すときはファイルを消して公開し直す。表は「ファイルの名前」「鳴るとき」の2列で13行。注意: 名前は小文字で表のとおり、1つのファイルは 25 MiB まで（Cloudflare Limits の「Static Assets」）、BGM は1〜2MB くらいを勧める（スマホの通信量）、BGM はくり返すので終わりと始まりがつながる音にする、使ってよい音（自分で作った音や、使ってよいと書かれた音）だけを置く、試合の曲だけ替えると速い版は試合の曲を少し速く鳴らす。
+
+- [ ] **Step 6: 全体を確かめる**
+
+Run: `npm test && npm run typecheck && npm run build:client`
+Expected: すべて通る。`public/sounds/list.json` が `[]` で作られる
+
+決まった名前でない mp3 を1つ置いて `node scripts/sound-list.mjs` を動かし、「このファイルは使われません」が出ることを確かめ、そのファイルを消す。
+
+テストの一覧と結果を `~/.claude/test_result/41187ed0_bom-battle_ux_test_cases.md` と `41187ed0_bom-battle_ux_test_result.txt` に書き直す。
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add src/client/sound-files.ts src/client/audio.ts scripts/sound-list.mjs public/sounds/README.md package.json .gitignore README.md test/client/sound-files.test.ts test/client/audio.test.ts
+git commit -m "feat: BGM と効果音を自分の mp3 に差し替えられるようにする"
 ```
