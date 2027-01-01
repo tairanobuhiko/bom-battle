@@ -25,7 +25,6 @@ export const TEXT = {
   detonate: "ばくはつ",
   soundOn: "おと オン",
   soundOff: "おと オフ",
-  title: "ボムバトル",
 } as const;
 
 /** slot 0〜3 の色（あか、あお、きいろ、みどり） */
