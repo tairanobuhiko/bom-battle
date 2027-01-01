@@ -34,8 +34,11 @@ export interface Bomb {
   fire: number;
   /** キックで滑っている途中。progressMs は、次のマスへ向かって進んだ時間 */
   slide?: { dir: Dir; progressMs: number };
-  /** パンチで飛んでいる途中。画面で弧を描くためのもので、ゲームの中ではもう落ちる先のマスにある */
-  flight?: { fromX: number; fromY: number; progressMs: number };
+  /**
+   * パンチで飛んでいる途中。画面で弧を描くためのもので、ゲームの中ではもう落ちる先のマスにある。
+   * toX、toY は、外枠を越えて反対側に落ちるときは盤の外の座標になる（端から出て反対側から入るように描くため）
+   */
+  flight?: { fromX: number; fromY: number; toX: number; toY: number; progressMs: number };
 }
 
 export interface Blast {

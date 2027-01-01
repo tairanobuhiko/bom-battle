@@ -71,7 +71,7 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
   const since = Math.min(o.sinceMs, CONFIG.TICK_MS);
   for (const b of round.bombs) {
     const pulse = 1 + 0.06 * Math.sin(o.nowMs / 120);
-    const pos = bombDrawPos(b, since);
+    const pos = bombDrawPos(b, since, round.width, round.height);
     const cx = pos.x * t + t / 2;
     const cy = (pos.y - pos.lift) * t + t / 2;
     if (pos.lift > 0) {

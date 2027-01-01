@@ -27,15 +27,22 @@ export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): 
   }
 }
 
-/** PUNCH_TILES マス先に落とす。そこが床でなければ、床が出るまで先へ。盤の外まで床がなければ動かさない */
+const wrap = (v: number, n: number) => ((v % n) + n) % n;
+
+/**
+ * PUNCH_TILES マス先に落とす。そこが床でなければ、床が出るまで先へ。
+ * 外枠の外に出たら、反対側の端から数える。ひと回りしても床がなければ動かさない
+ */
 function punchBomb(s: RoundState, b: Bomb, dir: Dir): void {
   const d = DIR_DELTA[dir];
-  for (let i = CONFIG.PUNCH_TILES; ; i++) {
-    const x = b.x + d.dx * i;
-    const y = b.y + d.dy * i;
-    if (x < 0 || y < 0 || x >= s.width || y >= s.height) return;
+  const lap = d.dx !== 0 ? s.width : s.height;
+  for (let i = CONFIG.PUNCH_TILES; i < CONFIG.PUNCH_TILES + lap; i++) {
+    const toX = b.x + d.dx * i;
+    const toY = b.y + d.dy * i;
+    const x = wrap(toX, s.width);
+    const y = wrap(toY, s.height);
     if (s.tiles[idxOf(s, x, y)] !== "floor" || s.bombs.some((o) => o.x === x && o.y === y)) continue;
-    b.flight = { fromX: b.x, fromY: b.y, progressMs: 0 };
+    b.flight = { fromX: b.x, fromY: b.y, toX, toY, progressMs: 0 };
     b.slide = undefined;
     b.x = x;
     b.y = y;

@@ -19,11 +19,19 @@ describe("十字キーと描く位置", () => {
   });
 
   it("飛んでいるボムは、出たマスから落ちるマスへ弧を描く。真ん中がいちばん高い", () => {
-    const at = (progressMs: number) => bombDrawPos({ x: 5, y: 1, flight: { fromX: 2, fromY: 1, progressMs } });
+    const at = (progressMs: number) => bombDrawPos({ x: 5, y: 1, flight: { fromX: 2, fromY: 1, toX: 5, toY: 1, progressMs } });
     expect(at(0)).toEqual({ x: 2, y: 1, lift: 0 });
     expect(at(150).x).toBeCloseTo(3.5);
     expect(at(150).lift).toBeGreaterThan(0.5);
     expect(at(75).lift).toBeLessThan(at(150).lift);
+  });
+
+  it("外枠を越えて飛ぶボムは、端から出て、反対側の端から入るように描く", () => {
+    // 横9マスの盤で、6 から右へ4マス（盤の外の 10 = 反対側の 1）へ飛ぶ
+    const at = (progressMs: number) => bombDrawPos({ x: 1, y: 1, flight: { fromX: 6, fromY: 1, toX: 10, toY: 1, progressMs } }, 0, 9, 3);
+    expect(at(150).x).toBeCloseTo(8);
+    expect(at(225).x).toBeCloseTo(0);
+    expect(at(300).x).toBeCloseTo(1);
   });
 
   it("動いている途中のキャラは、進んだ割合の位置に描く", () => {

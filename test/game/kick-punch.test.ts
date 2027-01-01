@@ -109,7 +109,7 @@ describe("ボムパンチ", () => {
     const s = punchReady("#1o.....#");
     placeBombs(s, TAP);
     expect(bombAt(s)).toEqual(["5,1"]);
-    expect(s.bombs[0].flight).toEqual({ fromX: 2, fromY: 1, progressMs: 0 });
+    expect(s.bombs[0].flight).toEqual({ fromX: 2, fromY: 1, toX: 5, toY: 1, progressMs: 0 });
   });
 
   it("落ちる先がブロック、柱、ほかのボムなら、床が出るまで1マスずつ先へ進む", () => {
@@ -120,8 +120,26 @@ describe("ボムパンチ", () => {
     }
   });
 
-  it("外枠まで床がなければ、パンチできない。ボムは動かず、置きもしない", () => {
-    const s = punchReady("#1o.BBB#");
+  it("外枠の向こうへ飛ぶと、反対側の端から出てくる。画面用の行き先（toX）は盤の外の座標になる", () => {
+    const s = punchReady("#....1o.#");
+    placeBombs(s, TAP);
+    expect(bombAt(s)).toEqual(["1,1"]);
+    expect(s.bombs[0].flight).toEqual({ fromX: 6, fromY: 1, toX: 10, toY: 1, progressMs: 0 });
+  });
+
+  it("上下も同じで、下の外枠を越えると上の端から出てくる", () => {
+    const s = fromAscii(["###", "#.#", "#.#", "#1#", "#o#", "###"]);
+    Object.assign(s.players[0], { punch: true, facing: "down", maxBombs: 2 });
+    placeBombs(s, TAP);
+    expect(bombAt(s)).toEqual(["1,1"]);
+    expect(s.bombs[0].flight).toMatchObject({ toX: 1, toY: 7 });
+  });
+
+  it("ひと回りしても床がなければ、パンチできない。ボムは動かず、置きもしない", () => {
+    // 壁抜けでブロックの中にいて、同じ列に床がない
+    const s = punchReady("#1oB#");
+    Object.assign(s.players[0], { wallPass: true });
+    s.tiles[1 * 5 + 1] = "block";
     placeBombs(s, TAP);
     expect(bombAt(s)).toEqual(["2,1"]);
     expect(s.bombs[0].flight).toBeUndefined();
