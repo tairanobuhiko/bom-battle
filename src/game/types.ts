@@ -1,6 +1,6 @@
 export type Dir = "up" | "down" | "left" | "right";
 export type Tile = "wall" | "block" | "floor";
-export type ItemKind = "bomb" | "fire" | "speed";
+export type ItemKind = "bomb" | "fire" | "speed" | "fullFire" | "speedDown" | "wallPass";
 
 export interface Player {
   id: string;
@@ -12,7 +12,12 @@ export interface Player {
   alive: boolean;
   maxBombs: number;
   fire: number;
+  /** くつで上がり、スピードダウンで下がる。MIN_SPEED_LEVEL〜MAX_SPEED_LEVEL */
   speedLevel: number;
+  /** 壁抜け。そのラウンドの間、壊せるブロックを通り抜けられる */
+  wallPass: boolean;
+  /** そのラウンドで取ったアイテムの数。取ったときの音を鳴らすのに使う */
+  pickups: number;
 }
 
 export interface Bomb {

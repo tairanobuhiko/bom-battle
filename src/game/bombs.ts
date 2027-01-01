@@ -9,6 +9,8 @@ export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): 
   for (const p of s.players) {
     if (!p.alive || !inputs[p.id]?.bomb) continue;
     const { x, y } = currentTile(p);
+    // 壁抜けでブロックの中にいるときは置けない
+    if (s.tiles[idxOf(s, x, y)] === "block") continue;
     const mine = s.bombs.filter((b) => b.ownerId === p.id).length;
     if (mine >= p.maxBombs) continue;
     if (s.bombs.some((b) => b.x === x && b.y === y)) continue;

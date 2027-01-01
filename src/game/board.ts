@@ -1,7 +1,19 @@
 import { CONFIG } from "../shared/config";
 import type { ItemKind, Player, RoundState, Tile } from "./types";
 
-const ITEM_KINDS: ItemKind[] = ["bomb", "fire", "speed"];
+/** 種類が足りないと型のエラーになる */
+const ITEM_WEIGHTS: Record<ItemKind, number> = CONFIG.ITEM_WEIGHTS;
+
+/** 0以上1未満の数から、重み（CONFIG.ITEM_WEIGHTS）に合わせてアイテムの種類を選ぶ */
+export function pickItemKind(r: number): ItemKind {
+  const entries = Object.entries(ITEM_WEIGHTS) as [ItemKind, number][];
+  let left = r * entries.reduce((sum, [, w]) => sum + w, 0);
+  for (const [kind, w] of entries) {
+    if (left < w) return kind;
+    left -= w;
+  }
+  return entries[entries.length - 1][0];
+}
 
 /** 内側の四すみ（slot 0〜3 のスタート位置） */
 function startPositions(w: number, h: number): { x: number; y: number }[] {
@@ -42,7 +54,7 @@ export function createRound(playerIds: string[], rng: () => number): RoundState 
       const idx = y * w + x;
       if (!safe.has(idx) && rng() < CONFIG.SOFT_BLOCK_RATE) {
         tiles.push("block");
-        if (rng() < CONFIG.ITEM_RATE) hiddenItems[idx] = ITEM_KINDS[Math.floor(rng() * ITEM_KINDS.length)];
+        if (rng() < CONFIG.ITEM_RATE) hiddenItems[idx] = pickItemKind(rng());
       } else {
         tiles.push("floor");
       }
@@ -60,6 +72,8 @@ export function createRound(playerIds: string[], rng: () => number): RoundState 
     maxBombs: CONFIG.START_BOMBS,
     fire: CONFIG.START_FIRE,
     speedLevel: 0,
+    wallPass: false,
+    pickups: 0,
   }));
 
   return { width: w, height: h, tiles, hiddenItems, items: [], bombs: [], blasts: [], players, elapsedMs: 0, ringsClosed: 0, result: null };

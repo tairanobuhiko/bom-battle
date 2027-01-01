@@ -10,6 +10,14 @@ const updateN = (s: RoundState, n: number) => {
 };
 
 describe("ボムと爆発", () => {
+  it("壁抜けでブロックの中にいるときは、ボムを置けない", () => {
+    const s = fromAscii(["#####", "#1..#", "#####"]);
+    s.tiles[1 * 5 + 1] = "block";
+    s.players[0].wallPass = true;
+    placeBombs(s, { p1: input(null, true) });
+    expect(s.bombs).toEqual([]);
+  });
+
   it("2.5秒（50回目の更新）で爆発し、火力2なら十字に9マス", () => {
     const s = fromAscii(OPEN);
     updateN(s, 49);

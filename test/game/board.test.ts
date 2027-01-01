@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createRound } from "../../src/game/board";
+import { createRound, pickItemKind } from "../../src/game/board";
 import { mulberry32 } from "../../src/game/rng";
 import type { RoundState } from "../../src/game/types";
+import { CONFIG } from "../../src/shared/config";
 
 const at = (s: RoundState, x: number, y: number) => s.tiles[y * s.width + x];
 const never = () => 0.99; // ブロックもアイテムも置かない
@@ -25,7 +26,7 @@ describe("盤面の生成", () => {
     expect(s.players.map((p) => [p.id, p.slot, p.x, p.y])).toEqual([
       ["a", 0, 1, 1], ["b", 1, 13, 1], ["c", 2, 1, 11], ["d", 3, 13, 11],
     ]);
-    expect(s.players[0]).toMatchObject({ alive: true, move: null, maxBombs: 1, fire: 2, speedLevel: 0 });
+    expect(s.players[0]).toMatchObject({ alive: true, move: null, maxBombs: 1, fire: 2, speedLevel: 0, wallPass: false, pickups: 0 });
   });
 
   it("2人でも四すみ全部のスタート位置と隣の2マスは空いている", () => {
@@ -40,6 +41,21 @@ describe("盤面の生成", () => {
     expect(Object.keys(s.hiddenItems).length).toBe(101);
     expect(Object.values(s.hiddenItems).every((k) => k === "bomb")).toBe(true);
     expect(s.items).toEqual([]);
+  });
+
+  it("アイテムの種類は重みで選ぶ。今の3つは25%ずつ、新しい3つは約8%ずつ", () => {
+    expect([0.1, 0.3, 0.6, 0.78, 0.85, 0.95].map(pickItemKind)).toEqual(["bomb", "fire", "speed", "fullFire", "speedDown", "wallPass"]);
+    const total = Object.values(CONFIG.ITEM_WEIGHTS).reduce((a, b) => a + b, 0);
+    expect(CONFIG.ITEM_WEIGHTS.bomb / total).toBe(0.25);
+    expect(CONFIG.ITEM_WEIGHTS.wallPass / total).toBeCloseTo(1 / 12);
+  });
+
+  it("盤面には6種類のアイテムが隠れる", () => {
+    const kinds = new Set<string>();
+    for (let seed = 1; seed <= 20; seed++) {
+      for (const k of Object.values(createRound(["a", "b"], mulberry32(seed)).hiddenItems)) kinds.add(k);
+    }
+    expect([...kinds].sort()).toEqual(["bomb", "fire", "fullFire", "speed", "speedDown", "wallPass"]);
   });
 
   it("同じ種の乱数なら同じ盤面になる", () => {

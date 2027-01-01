@@ -24,6 +24,9 @@ const ITEM_BG: Record<ItemKind, string> = {
   bomb: "#4a4e69",
   fire: "#f77f00",
   speed: "#00a6d6",
+  fullFire: "#9d0208",
+  speedDown: "#7b2cbf",
+  wallPass: "#40916c",
 };
 
 export function roundRect(pen: Pen, x: number, y: number, w: number, h: number, r: number): void {
@@ -46,7 +49,10 @@ export function drawItemIcon(pen: Pen, px: number, py: number, t: number, kind: 
   const Y = (f: number) => py + t * f;
   if (kind === "bomb") drawBombPlus(pen, X, Y, t);
   else if (kind === "fire") drawFlame(pen, X, Y);
-  else drawShoe(pen, X, Y, t);
+  else if (kind === "speed") drawShoe(pen, X, Y, t);
+  else if (kind === "fullFire") drawFullFire(pen, X, Y, t);
+  else if (kind === "speedDown") drawSnail(pen, X, Y, t);
+  else drawGhost(pen, X, Y, t);
 }
 
 type At = (f: number) => number;
@@ -83,18 +89,21 @@ function drawBombPlus(pen: Pen, X: At, Y: At, t: number): void {
   pen.fillRect(X(0.695), Y(0.59), t * 0.07, t * 0.22);
 }
 
+/** 炎の形。cx は真ん中、top と bottom は上と下、hw は半分の幅（どれもマスの中の割合） */
+function flamePath(pen: Pen, X: At, Y: At, cx: number, top: number, bottom: number, hw: number): void {
+  const h = bottom - top;
+  pen.beginPath();
+  pen.moveTo(X(cx), Y(top));
+  pen.quadraticCurveTo(X(cx + hw * 1.1), Y(top + h * 0.45), X(cx + hw), Y(top + h * 0.72));
+  pen.quadraticCurveTo(X(cx + hw * 0.8), Y(bottom), X(cx), Y(bottom));
+  pen.quadraticCurveTo(X(cx - hw * 0.8), Y(bottom), X(cx - hw), Y(top + h * 0.72));
+  pen.quadraticCurveTo(X(cx - hw * 1.1), Y(top + h * 0.45), X(cx), Y(top));
+  pen.closePath();
+}
+
 /** 爆風が伸びる: 赤と黄色の2重の炎 */
 function drawFlame(pen: Pen, X: At, Y: At): void {
-  const flame = (cx: number, top: number, bottom: number, hw: number) => {
-    const h = bottom - top;
-    pen.beginPath();
-    pen.moveTo(X(cx), Y(top));
-    pen.quadraticCurveTo(X(cx + hw * 1.1), Y(top + h * 0.45), X(cx + hw), Y(top + h * 0.72));
-    pen.quadraticCurveTo(X(cx + hw * 0.8), Y(bottom), X(cx), Y(bottom));
-    pen.quadraticCurveTo(X(cx - hw * 0.8), Y(bottom), X(cx - hw), Y(top + h * 0.72));
-    pen.quadraticCurveTo(X(cx - hw * 1.1), Y(top + h * 0.45), X(cx), Y(top));
-    pen.closePath();
-  };
+  const flame = (cx: number, top: number, bottom: number, hw: number) => flamePath(pen, X, Y, cx, top, bottom, hw);
   pen.fillStyle = "#d00000";
   pen.strokeStyle = "#fff3b0";
   pen.lineWidth = 1;
@@ -135,4 +144,101 @@ function drawShoe(pen: Pen, X: At, Y: At, t: number): void {
   // 赤い靴底
   pen.fillStyle = "#ef476f";
   pen.fillRect(X(0.34), Y(0.66), t * 0.5, t * 0.06);
+}
+
+/** 爆風がいちばん長くなる: 大きな黄色の炎と、上向きの矢印 */
+function drawFullFire(pen: Pen, X: At, Y: At, t: number): void {
+  pen.fillStyle = "#ffba08";
+  pen.strokeStyle = "#ffffff";
+  pen.lineWidth = 1;
+  flamePath(pen, X, Y, 0.44, 0.18, 0.84, 0.25);
+  pen.fill();
+  pen.stroke();
+  pen.fillStyle = "#fff3b0";
+  flamePath(pen, X, Y, 0.44, 0.44, 0.8, 0.13);
+  pen.fill();
+  // 上向きの矢印
+  pen.fillStyle = "#ffffff";
+  pen.beginPath();
+  pen.moveTo(X(0.78), Y(0.14));
+  pen.lineTo(X(0.88), Y(0.3));
+  pen.lineTo(X(0.68), Y(0.3));
+  pen.closePath();
+  pen.fill();
+  pen.fillRect(X(0.75), Y(0.3), t * 0.06, t * 0.2);
+}
+
+/** 遅くなる: 左へ進むかたつむり */
+function drawSnail(pen: Pen, X: At, Y: At, t: number): void {
+  // 体と頭
+  pen.fillStyle = "#f6d186";
+  roundRect(pen, X(0.16), Y(0.62), t * 0.68, t * 0.14, t * 0.07);
+  pen.fill();
+  pen.beginPath();
+  pen.arc(X(0.25), Y(0.57), t * 0.08, 0, Math.PI * 2);
+  pen.fill();
+  // つの
+  pen.strokeStyle = "#f6d186";
+  pen.lineWidth = t * 0.035;
+  pen.lineCap = "round";
+  for (const [x0, x1] of [[0.22, 0.17], [0.28, 0.31]]) {
+    pen.beginPath();
+    pen.moveTo(X(x0), Y(0.52));
+    pen.lineTo(X(x1), Y(0.36));
+    pen.stroke();
+  }
+  // 目
+  pen.fillStyle = "#1b1d2b";
+  pen.beginPath();
+  pen.arc(X(0.22), Y(0.56), t * 0.02, 0, Math.PI * 2);
+  pen.fill();
+  // からと、うずまき
+  pen.fillStyle = "#e76f51";
+  pen.beginPath();
+  pen.arc(X(0.58), Y(0.44), t * 0.2, 0, Math.PI * 2);
+  pen.fill();
+  pen.strokeStyle = "#6a2c1a";
+  pen.lineWidth = t * 0.035;
+  for (const r of [0.12, 0.05]) {
+    pen.beginPath();
+    pen.arc(X(0.58), Y(0.44), t * r, 0, Math.PI * 1.5);
+    pen.stroke();
+  }
+}
+
+/** ブロックを通り抜ける: 茶色のブロックに重なるおばけ */
+function drawGhost(pen: Pen, X: At, Y: At, t: number): void {
+  // ブロック（盤面のブロックと同じ色）
+  pen.fillStyle = "#c58b4c";
+  pen.fillRect(X(0.5), Y(0.22), t * 0.36, t * 0.56);
+  pen.strokeStyle = "#8f5f2e";
+  pen.lineWidth = t * 0.03;
+  for (const [x0, y0, x1, y1] of [
+    [0.5, 0.41, 0.86, 0.41],
+    [0.5, 0.6, 0.86, 0.6],
+    [0.68, 0.22, 0.68, 0.41],
+    [0.77, 0.41, 0.77, 0.6],
+    [0.68, 0.6, 0.68, 0.78],
+  ]) {
+    pen.beginPath();
+    pen.moveTo(X(x0), Y(y0));
+    pen.lineTo(X(x1), Y(y1));
+    pen.stroke();
+  }
+  // おばけ: 丸い頭と、ぎざぎざのすそ
+  pen.fillStyle = "rgba(255, 255, 255, 0.92)";
+  pen.beginPath();
+  pen.moveTo(X(0.2), Y(0.46));
+  pen.arc(X(0.4), Y(0.46), t * 0.2, Math.PI, 0);
+  pen.lineTo(X(0.6), Y(0.78));
+  for (const [x, y] of [[0.533, 0.7], [0.467, 0.78], [0.4, 0.7], [0.333, 0.78], [0.267, 0.7], [0.2, 0.78]]) pen.lineTo(X(x), Y(y));
+  pen.closePath();
+  pen.fill();
+  // 目
+  pen.fillStyle = "#1b1d2b";
+  for (const x of [0.33, 0.47]) {
+    pen.beginPath();
+    pen.arc(X(x), Y(0.44), t * 0.035, 0, Math.PI * 2);
+    pen.fill();
+  }
 }

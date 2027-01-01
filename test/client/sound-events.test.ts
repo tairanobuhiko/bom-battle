@@ -53,12 +53,15 @@ describe("試合中に鳴らす音", () => {
     expect(stateSounds(prev, step(prev, (r) => (r.blasts[0].remainingMs = 350)), "p1")).toEqual([]);
   });
 
-  it("自分のボムの数、火力、速さのどれかが増えたら item。ほかの人では鳴らさない", () => {
+  it("自分がアイテムを取ったら（取った数が増えたら）item。弱くなるアイテムでも鳴る。ほかの人では鳴らさない", () => {
     const prev = start();
-    expect(stateSounds(prev, step(prev, (r) => (r.players[0].maxBombs += 1)), "p1")).toEqual(["item"]);
-    expect(stateSounds(prev, step(prev, (r) => (r.players[0].fire += 1)), "p1")).toEqual(["item"]);
-    expect(stateSounds(prev, step(prev, (r) => (r.players[0].speedLevel += 1)), "p1")).toEqual(["item"]);
-    expect(stateSounds(prev, step(prev, (r) => (r.players[1].maxBombs += 1)), "p1")).toEqual([]);
+    expect(stateSounds(prev, step(prev, (r) => (r.players[0].pickups += 1)), "p1")).toEqual(["item"]);
+    const slower = step(prev, (r) => {
+      r.players[0].pickups += 1;
+      r.players[0].speedLevel -= 1;
+    });
+    expect(stateSounds(prev, slower, "p1")).toEqual(["item"]);
+    expect(stateSounds(prev, step(prev, (r) => (r.players[1].pickups += 1)), "p1")).toEqual([]);
   });
 
   it("だれかがやられたら out。2人同時でも1回", () => {

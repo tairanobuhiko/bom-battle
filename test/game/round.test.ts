@@ -34,6 +34,43 @@ describe("ラウンドの進行", () => {
     expect(s.items).toEqual([]);
   });
 
+  it("フルファイアーを取ると、火力がすぐ最大になる", () => {
+    const s = fromAscii(["#####", "#1F.#", "#2..#", "#####"]);
+    for (let i = 0; i < 10; i++) tickRound(s, { p1: input("right") });
+    expect(s.players[0].fire).toBe(CONFIG.MAX_FIRE);
+  });
+
+  it("スピードダウンを取るたびに1段階遅くなり、始めより1段階遅いところで止まる", () => {
+    const s = fromAscii(["#######", "#1ddd.#", "#2....#", "#######"]);
+    s.players[0].speedLevel = 1;
+    for (let i = 0; i < 40; i++) tickRound(s, { p1: input("right") });
+    expect(s.items).toEqual([]);
+    expect(CONFIG.MIN_SPEED_LEVEL).toBe(-1);
+    expect(s.players[0].speedLevel).toBe(-1);
+  });
+
+  it("壁抜けを取ると、そのラウンドの間、壊せるブロックを通り抜けられる", () => {
+    const s = fromAscii(["#######", "#1wBB.#", "#2....#", "#######"]);
+    for (let i = 0; i < 40; i++) tickRound(s, { p1: input("right") });
+    expect(s.players[0]).toMatchObject({ wallPass: true, x: 5 });
+  });
+
+  it("どのアイテムを取っても、取った数（pickups）が1ずつ増える", () => {
+    const s = fromAscii(["########", "#1bfsFd#", "#2.....#", "########"]);
+    for (let i = 0; i < 60; i++) tickRound(s, { p1: input("right") });
+    expect(s.items).toEqual([]);
+    expect(s.players[0].pickups).toBe(5);
+  });
+
+  it("壁抜けでブロックの中にいても、そのブロックに爆風が届けばやられる", () => {
+    const s = fromAscii(["#######", "#o.1..#", "#2....#", "#######"]);
+    s.tiles[1 * 7 + 3] = "block";
+    s.players[0].wallPass = true;
+    s.bombs[0].fuseMs = CONFIG.TICK_MS;
+    tickRound(s, {});
+    expect(s.players[0].alive).toBe(false);
+  });
+
   it("2分で外側1周が壁になる", () => {
     const s = createRound(["a", "b"], () => 0.99);
     center(s);
