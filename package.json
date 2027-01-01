@@ -1,0 +1,32 @@
+{
+  "name": "bom-battle",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
+    "build:client": "esbuild src/client/main.ts --bundle --format=esm --target=es2022 --outfile=public/app.js",
+    "dev": "npm run build:client && wrangler dev --ip 0.0.0.0",
+    "deploy": "npm run build:client && wrangler deploy",
+    "predeploy": "node scripts/check-account.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tairanobuhiko/bom-battle.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/tairanobuhiko/bom-battle/issues"
+  },
+  "homepage": "https://github.com/tairanobuhiko/bom-battle#readme",
+  "private": true,
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261229.1",
+    "@types/qrcode": "^1.5.6",
+    "esbuild": "^0.28.2",
+    "qrcode": "^1.5.4",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  }
+}

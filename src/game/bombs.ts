@@ -1,0 +1,83 @@
+import { CONFIG } from "../shared/config";
+import { currentTile, DIR_DELTA } from "./movement";
+import type { Bomb, PlayerInput, RoundState } from "./types";
+
+const idxOf = (s: RoundState, x: number, y: number) => y * s.width + x;
+
+/** ボムボタンを押した人が、今いるマスにボムを置く */
+export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): void {
+  for (const p of s.players) {
+    if (!p.alive || !inputs[p.id]?.bomb) continue;
+    const { x, y } = currentTile(p);
+    const mine = s.bombs.filter((b) => b.ownerId === p.id).length;
+    if (mine >= p.maxBombs) continue;
+    if (s.bombs.some((b) => b.x === x && b.y === y)) continue;
+    // 火力は置いたときの値を使う
+    s.bombs.push({ x, y, ownerId: p.id, fuseMs: CONFIG.FUSE_MS, fire: p.fire });
+  }
+}
+
+/** 爆風を減らし、導火線を進め、爆発（連鎖を含む）を1回の更新ぶん処理する */
+export function updateBombs(s: RoundState): void {
+  // 1. 残っている爆風を減らし、0以下を消す
+  for (const b of s.blasts) b.remainingMs -= CONFIG.TICK_MS;
+  s.blasts = s.blasts.filter((b) => b.remainingMs > 0);
+
+  // 2. 導火線を進める
+  for (const b of s.bombs) b.fuseMs -= CONFIG.TICK_MS;
+
+  // 3. 爆発させるボム: 導火線が尽きたものと、残っている爆風の上にあるもの
+  const lingering = new Set(s.blasts.map((b) => idxOf(s, b.x, b.y)));
+  const queue: Bomb[] = s.bombs.filter((b) => b.fuseMs <= 0 || lingering.has(idxOf(s, b.x, b.y)));
+  if (queue.length === 0) return;
+
+  const exploded = new Set<Bomb>();
+  const blastTiles = new Set<number>();
+  const hitBlocks = new Set<number>();
+  while (queue.length > 0) {
+    const bomb = queue.shift()!;
+    if (exploded.has(bomb)) continue;
+    exploded.add(bomb);
+    blastTiles.add(idxOf(s, bomb.x, bomb.y));
+    for (const { dx, dy } of Object.values(DIR_DELTA)) {
+      for (let i = 1; i <= bomb.fire; i++) {
+        const x = bomb.x + dx * i;
+        const y = bomb.y + dy * i;
+        const idx = idxOf(s, x, y);
+        // 4. 止まるかどうかは、この更新を始めたときのブロックで決める
+        const tile = s.tiles[idx];
+        if (tile === undefined || tile === "wall") break;
+        blastTiles.add(idx);
+        if (tile === "block") {
+          hitBlocks.add(idx);
+          break;
+        }
+        // 連鎖: 爆風の上のまだ爆発していないボムも、同じ更新で爆発させる
+        for (const other of s.bombs) if (other.x === x && other.y === y && !exploded.has(other)) queue.push(other);
+      }
+    }
+  }
+  s.bombs = s.bombs.filter((b) => !exploded.has(b));
+
+  // 5. もとから床に出ていたアイテムは消す（このあと出るアイテムは消さない）
+  s.items = s.items.filter((it) => !blastTiles.has(idxOf(s, it.x, it.y)));
+
+  // 4. 当たったブロックを床にし、隠れていたアイテムを出す
+  for (const idx of hitBlocks) {
+    s.tiles[idx] = "floor";
+    const kind = s.hiddenItems[idx];
+    if (kind) {
+      s.items.push({ x: idx % s.width, y: Math.floor(idx / s.width), kind });
+      delete s.hiddenItems[idx];
+    }
+  }
+
+  // 6. 爆風を置く。すでにあるマスは BLAST_MS に戻す
+  for (const idx of blastTiles) {
+    const x = idx % s.width;
+    const y = Math.floor(idx / s.width);
+    const existing = s.blasts.find((b) => b.x === x && b.y === y);
+    if (existing) existing.remainingMs = CONFIG.BLAST_MS;
+    else s.blasts.push({ x, y, remainingMs: CONFIG.BLAST_MS });
+  }
+}

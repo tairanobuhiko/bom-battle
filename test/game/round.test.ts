@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { createRound } from "../../src/game/board";
+import { tickRound, toPublicRound } from "../../src/game/round";
+import type { RoundState } from "../../src/game/types";
+import { CONFIG } from "../../src/shared/config";
+import { fromAscii, input } from "./helpers";
+
+const center = (s: RoundState) => {
+  Object.assign(s.players[0], { x: 7, y: 6 });
+  Object.assign(s.players[1], { x: 7, y: 6 });
+};
+
+describe("ラウンドの進行", () => {
+  it("爆風のマスにいるとやられ、残った1人が勝つ", () => {
+    const s = fromAscii(["#######", "#1.2..#", "#######"]);
+    s.blasts.push({ x: 3, y: 1, remainingMs: 500 });
+    tickRound(s, {});
+    expect(s.players.map((p) => p.alive)).toEqual([true, false]);
+    expect(s.result).toEqual({ kind: "win", winnerId: "p1" });
+  });
+
+  it("残った全員が同じ更新でやられたら引き分け", () => {
+    const s = fromAscii(["#####", "#1.2#", "#####"]);
+    s.blasts.push({ x: 1, y: 1, remainingMs: 500 }, { x: 3, y: 1, remainingMs: 500 });
+    tickRound(s, {});
+    expect(s.result).toEqual({ kind: "draw" });
+  });
+
+  it("アイテムを取ると強くなり、上限を超えない", () => {
+    const s = fromAscii(["#######", "#1ffbs#", "#.....#", "#2....#", "#######"]);
+    s.players[0].fire = 5;
+    for (let i = 0; i < 30; i++) tickRound(s, { p1: input("right") });
+    expect(s.players[0]).toMatchObject({ fire: 6, maxBombs: 2, speedLevel: 1 });
+    expect(s.items).toEqual([]);
+  });
+
+  it("2分で外側1周が壁になる", () => {
+    const s = createRound(["a", "b"], () => 0.99);
+    center(s);
+    s.elapsedMs = CONFIG.ROUND_MS - CONFIG.TICK_MS;
+    tickRound(s, {});
+    expect(s.ringsClosed).toBe(1);
+    expect(s.tiles[1 * 15 + 1]).toBe("wall");
+    expect(s.result).toBeNull();
+  });
+
+  it("閉じた周にいた人はやられる", () => {
+    const s = createRound(["a", "b"], () => 0.99);
+    Object.assign(s.players[1], { x: 7, y: 6 });
+    s.elapsedMs = CONFIG.ROUND_MS - CONFIG.TICK_MS;
+    tickRound(s, {});
+    expect(s.result).toEqual({ kind: "win", winnerId: "b" });
+  });
+
+  it("3分たっても決まらなければ引き分け", () => {
+    const s = createRound(["a", "b"], () => 0.99);
+    center(s);
+    s.elapsedMs = CONFIG.DRAW_MS - CONFIG.TICK_MS;
+    tickRound(s, {});
+    expect(s.ringsClosed).toBe(5);
+    expect(s.result).toEqual({ kind: "draw" });
+  });
+
+  it("結果が決まったら、それ以上進めない", () => {
+    const s = fromAscii(["#####", "#1.2#", "#####"]);
+    s.result = { kind: "draw" };
+    tickRound(s, { p1: input("right") });
+    expect(s.players[0].move).toBeNull();
+  });
+
+  it("送る状態には隠れたアイテムを入れず、点滅する周を入れる", () => {
+    const s = createRound(["a", "b"], () => 0);
+    const pub = toPublicRound(s);
+    expect("hiddenItems" in pub).toBe(false);
+    expect(pub.warningRing).toBeNull();
+  });
+});

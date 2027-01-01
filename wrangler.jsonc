@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bom-battle",
+  "main": "src/server/index.ts",
+  "compatibility_date": "2026-12-01",
+  // 画面のファイル（public/）は Worker を通さずに配る（無料で回数の上限なし）。/api/* だけ Worker を先に通す
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // 部屋ごとに1つ動く部屋サーバー。無料プランでは SQLite 型だけ使える（SQLite には何も書かない）
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

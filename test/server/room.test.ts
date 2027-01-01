@@ -1,0 +1,160 @@
+import { env, runInDurableObject, SELF } from "cloudflare:test";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Room } from "../../src/server/room";
+import type { ServerMessage } from "../../src/shared/protocol";
+import { closeAll, join, openSocket, sleep } from "./helpers";
+
+type Lobby = Extract<ServerMessage, { t: "lobby" }>;
+type State = Extract<ServerMessage, { t: "state" }>;
+const isLobby = (pred: (l: Lobby) => boolean) => (m: ServerMessage) => m.t === "lobby" && pred(m);
+const isState = (pred: (s: State) => boolean = () => true) => (m: ServerMessage) => m.t === "state" && pred(m);
+const roomStub = (code: string) => env.ROOM.get(env.ROOM.idFromName(code));
+
+/** 作った人と、もう1人を部屋に入れる */
+async function twoPlayers(code: string) {
+  const a = await openSocket(code, { create: true });
+  const aid = await join(a, "ta", "あき");
+  const b = await openSocket(code);
+  const bid = await join(b, "tb", "ぶん");
+  return { a, aid, b, bid };
+}
+
+afterEach(closeAll);
+
+describe("部屋サーバーと Worker の入口", () => {
+  it("部屋を作ると4桁の番号が返る", async () => {
+    const res = await SELF.fetch("https://bom.test/api/rooms", { method: "POST" });
+    expect(res.status).toBe(201);
+    expect((await res.json<{ code: string }>()).code).toMatch(/^\d{4}$/);
+  });
+
+  it("知らない API は 404", async () => {
+    expect((await SELF.fetch("https://bom.test/api/nothing")).status).toBe(404);
+  });
+
+  it("作った人は入れて、ホストになる", async () => {
+    const a = await openSocket("1001", { create: true });
+    const aid = await join(a, "ta", "たろう");
+    const l = await a.next((m) => m.t === "lobby");
+    expect(l).toMatchObject({ code: "1001", hostId: aid, playing: false, members: [{ name: "たろう", slot: 0, connected: true }] });
+  });
+
+  it("誰もいない部屋に、作る印なしでは入れない", async () => {
+    const res = await SELF.fetch("https://bom.test/api/rooms/1002/ws", { headers: { Upgrade: "websocket" } });
+    expect(res.status).toBe(404);
+    expect((await SELF.fetch("https://bom.test/api/rooms/1002")).status).toBe(404);
+    expect((await SELF.fetch("https://bom.test/api/rooms/12ab")).status).toBe(404);
+  });
+
+  it("人がいる部屋は、あると答える", async () => {
+    const a = await openSocket("1012", { create: true });
+    await join(a, "ta");
+    const res = await SELF.fetch("https://bom.test/api/rooms/1012");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ exists: true });
+  });
+
+  it("5人目は満員で断られる", async () => {
+    const code = "1003";
+    const first = await openSocket(code, { create: true });
+    await join(first, "t0");
+    const rest = [];
+    for (let i = 1; i < 5; i++) rest.push(await openSocket(code));
+    for (let i = 0; i < 3; i++) await join(rest[i], `t${i + 1}`);
+    rest[3].send({ t: "join", token: "t4", name: "p4" });
+    expect(await rest[3].next((m) => m.t === "error")).toEqual({ t: "error", reason: "full" });
+  });
+
+  it("ホスト以外のスタートは無視し、ホストが押すと状態が届き始める", async () => {
+    const { a, b } = await twoPlayers("1004");
+    b.send({ t: "start" });
+    await sleep(300);
+    expect(a.messages.some((m) => m.t === "state")).toBe(false);
+    a.send({ t: "start" });
+    expect(await b.next(isState())).toMatchObject({ phase: "playing" });
+  });
+
+  it("右を押すと自分のキャラが右へ進む", async () => {
+    const { a, aid } = await twoPlayers("1005");
+    a.send({ t: "start" });
+    await a.next(isState());
+    a.send({ t: "input", dir: "right" });
+    await a.next(isState((s) => s.round.players.find((p) => p.id === aid)!.x === 2));
+  });
+
+  it("同じ合言葉で入り直すと、古い接続はコード4000で閉じ、同じキャラで続く", async () => {
+    const { a, aid } = await twoPlayers("1006");
+    const a2 = await openSocket("1006");
+    const aid2 = await join(a2, "ta");
+    expect((await a.closed()).code).toBe(4000);
+    expect(aid2).toBe(aid);
+    const l = (await a2.next((m) => m.t === "lobby")) as Lobby;
+    expect(l.members.map((m) => m.slot)).toEqual([0, 1]);
+    expect(l.hostId).toBe(aid);
+  });
+
+  it("試合中に切れた人は、同じ合言葉で同じキャラに戻る", async () => {
+    const { a, b, bid } = await twoPlayers("1007");
+    a.send({ t: "start" });
+    await b.next(isState());
+    b.close();
+    await a.next(isLobby((l) => l.members.some((m) => m.playerId === bid && !m.connected)));
+    const b2 = await openSocket("1007");
+    expect(await join(b2, "tb")).toBe(bid);
+    await a.next(isLobby((l) => l.members.some((m) => m.playerId === bid && m.connected)));
+    await b2.next(isState());
+  });
+
+  it("試合中にホストが切れると次の人がホストになり、状態は届き続ける", async () => {
+    const { a, b, bid } = await twoPlayers("1008");
+    a.send({ t: "start" });
+    await b.next(isState());
+    a.close();
+    await b.next(isLobby((l) => l.hostId === bid && l.playing));
+    await b.next(isState());
+  });
+
+  it("全員が抜けると、試合の繰り返しが止まる", async () => {
+    const { a, b } = await twoPlayers("1009");
+    a.send({ t: "start" });
+    await b.next(isState());
+    await runInDurableObject(roomStub("1009"), (room: Room) => expect(room.isTicking()).toBe(true));
+    a.close();
+    b.close();
+    await sleep(200);
+    await runInDurableObject(roomStub("1009"), (room: Room) => expect(room.isTicking()).toBe(false));
+  });
+
+  it("試合中に同じ合言葉で入り直すと、押していた向きは止まる", async () => {
+    const { a, aid } = await twoPlayers("1013");
+    a.send({ t: "start" });
+    await a.next(isState());
+    a.send({ t: "input", dir: "down" });
+    await sleep(100);
+    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: "down", bomb: false }));
+    const a2 = await openSocket("1013");
+    expect(await join(a2, "ta")).toBe(aid);
+    await sleep(50);
+    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: null, bomb: false }));
+  });
+
+  it("読めないメッセージには bad_message を返し、接続は続く", async () => {
+    const a = await openSocket("1010", { create: true });
+    a.send("{");
+    expect(await a.next((m) => m.t === "error")).toEqual({ t: "error", reason: "bad_message" });
+    a.send({ t: "nothing" } as never);
+    expect(await a.next((m) => m.t === "error")).toEqual({ t: "error", reason: "bad_message" });
+    await join(a, "ta");
+  });
+
+  it("試合中に入った人は待ちになり、状態は届かない", async () => {
+    const { a } = await twoPlayers("1011");
+    a.send({ t: "start" });
+    await a.next(isState());
+    const c = await openSocket("1011");
+    const cid = await join(c, "tc");
+    await c.next(isLobby((l) => l.members.some((m) => m.playerId === cid && m.waiting)));
+    await sleep(300);
+    expect(c.messages.some((m) => m.t === "state")).toBe(false);
+  });
+});

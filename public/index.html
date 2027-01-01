@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>ボムバトル</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main id="app">
+    <!-- 文言は src/client/text.ts の TEXT から data-text で入れる -->
+    <section id="screen-top" class="screen">
+      <h1 class="title" data-text="title"></h1>
+      <button id="btn-create" class="big" data-text="create"></button>
+      <button id="btn-join" class="big" data-text="join"></button>
+    </section>
+
+    <section id="screen-name" class="screen" hidden>
+      <label id="code-field" class="field"><span data-text="codePrompt"></span>
+        <input id="input-code" inputmode="numeric" maxlength="4" autocomplete="off">
+      </label>
+      <label class="field"><span data-text="namePrompt"></span>
+        <input id="input-name" maxlength="6" autocomplete="off">
+      </label>
+      <button id="btn-go" class="big"></button>
+      <button id="btn-cancel" class="small" data-text="cancel"></button>
+    </section>
+
+    <section id="screen-lobby" class="screen" hidden>
+      <p class="label" data-text="codePrompt"></p>
+      <p id="lobby-code" class="code"></p>
+      <canvas id="lobby-qr"></canvas>
+      <ul id="lobby-members" class="members"></ul>
+      <p id="lobby-waiting" class="note" data-text="waiting" hidden></p>
+      <button id="btn-start" class="big" data-text="start" hidden></button>
+    </section>
+
+    <section id="screen-game" class="screen game" hidden>
+      <div id="hud">
+        <div id="hud-scores"></div>
+        <div id="hud-timer"></div>
+      </div>
+      <canvas id="board"></canvas>
+      <div id="controls">
+        <div id="dpad" aria-label="じゅうじキー"><span class="arrow up"></span><span class="arrow down"></span><span class="arrow left"></span><span class="arrow right"></span></div>
+        <button id="btn-bomb" data-text="bomb"></button>
+      </div>
+      <div id="outmsg" data-text="out" hidden></div>
+      <div id="overlay" hidden></div>
+    </section>
+
+    <section id="screen-result" class="screen" hidden>
+      <h2 id="result-title" class="title"></h2>
+      <ul id="result-scores" class="members"></ul>
+      <button id="btn-back" class="big" data-text="back"></button>
+    </section>
+
+    <div id="message" hidden></div>
+    <div id="portrait" data-text="portrait"></div>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

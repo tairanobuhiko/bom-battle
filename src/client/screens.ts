@@ -1,0 +1,104 @@
+import QRCode from "qrcode";
+import type { LobbyMember, ServerMessage } from "../shared/protocol";
+import { SLOT_NAMES } from "../shared/config";
+import { hudTimer, SLOT_COLORS, TEXT } from "./text";
+
+export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
+type Lobby = Extract<ServerMessage, { t: "lobby" }>;
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/** data-text の要素に TEXT の文言を入れる */
+export function fillTexts(): void {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-text]")) {
+    el.textContent = TEXT[el.dataset.text as keyof typeof TEXT] ?? "";
+  }
+}
+
+let current: ScreenName = "top";
+export const currentScreen = () => current;
+export function showScreen(name: ScreenName): void {
+  current = name;
+  for (const s of ["top", "name", "lobby", "game", "result"] as const) $(`screen-${s}`).hidden = s !== name;
+}
+
+export function showMessage(text: string | null): void {
+  const el = $("message");
+  el.hidden = text === null;
+  el.textContent = text ?? "";
+}
+
+export function showOverlay(text: string | null): void {
+  const el = $("overlay");
+  el.hidden = text === null;
+  el.textContent = text ?? "";
+}
+
+/** 名前の画面。create なら部屋番号の欄を隠す */
+export function showNameScreen(mode: "create" | "join", code: string, savedName: string): void {
+  $("code-field").hidden = mode === "create";
+  $<HTMLInputElement>("input-code").value = code;
+  $<HTMLInputElement>("input-name").value = savedName;
+  $("btn-go").textContent = mode === "create" ? TEXT.create : TEXT.join;
+  showScreen("name");
+}
+
+export const readNameForm = () => ({
+  code: $<HTMLInputElement>("input-code").value.trim(),
+  name: $<HTMLInputElement>("input-name").value,
+});
+
+function memberItem(m: LobbyMember, extra = ""): HTMLLIElement {
+  const li = document.createElement("li");
+  if (!m.connected) li.className = "off";
+  const chip = document.createElement("span");
+  chip.className = "chip";
+  chip.style.background = SLOT_COLORS[m.slot];
+  const label = document.createElement("span");
+  // 名前は textContent で入れる（HTML として読ませない）
+  label.textContent = `${SLOT_NAMES[m.slot]}  ${m.name}${extra}`;
+  li.append(chip, label);
+  return li;
+}
+
+let qrFor = "";
+export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void): void {
+  $("lobby-code").textContent = l.code;
+  const url = `${location.origin}/r/${l.code}`;
+  if (qrFor !== url) {
+    qrFor = url;
+    void QRCode.toCanvas($<HTMLCanvasElement>("lobby-qr"), url, { width: 180, margin: 2 });
+  }
+  const list = $("lobby-members");
+  list.replaceChildren(...l.members.map((m) => memberItem(m, m.waiting ? `（${TEXT.waiting}）` : "")));
+
+  const me = l.members.find((m) => m.playerId === selfId);
+  $("lobby-waiting").hidden = !me?.waiting;
+  const start = $<HTMLButtonElement>("btn-start");
+  start.hidden = l.hostId !== selfId;
+  start.disabled = l.playing || l.members.filter((m) => m.connected).length < 2;
+  start.onclick = onStart;
+}
+
+export function renderHud(members: LobbyMember[], scores: Record<string, number>, elapsedMs: number): void {
+  const box = $("hud-scores");
+  box.replaceChildren(
+    ...members
+      .filter((m) => m.playerId in scores)
+      .map((m) => {
+        const span = document.createElement("span");
+        span.style.color = SLOT_COLORS[m.slot];
+        span.textContent = `${m.name} ${scores[m.playerId]}`;
+        return span;
+      }),
+  );
+  $("hud-timer").textContent = hudTimer(elapsedMs);
+}
+
+export function renderMatchResult(title: string, members: LobbyMember[], scores: Record<string, number>): void {
+  $("result-title").textContent = title;
+  $("result-scores").replaceChildren(
+    ...members.filter((m) => m.playerId in scores).map((m) => memberItem({ ...m, connected: true }, `  ${scores[m.playerId]}`)),
+  );
+  showScreen("result");
+}

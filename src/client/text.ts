@@ -1,0 +1,59 @@
+// 画面の文言と、表示用の小さな関数。DOM は使わない（テストから読み込むため）
+import type { RoundResult } from "../game/types";
+import { CONFIG } from "../shared/config";
+
+export const TEXT = {
+  create: "へやを つくる",
+  join: "へやに はいる",
+  start: "スタート",
+  namePrompt: "なまえ",
+  codePrompt: "へやの ばんごう",
+  full: "へやが いっぱいです",
+  notFound: "その ばんごうの へやは ありません",
+  waiting: "つぎの しあいから さんか",
+  portrait: "たてむきに してね",
+  self: "じぶん",
+  out: "やられた！",
+  draw: "ひきわけ",
+  wall: "かべが せまる！",
+  offline: "いまは つながりません。あとで ためしてね",
+  retrying: "つなぎなおしています",
+  replaced: "ほかの がめんで つながっています",
+  back: "へやに もどる",
+  cancel: "もどる",
+  bomb: "ボム",
+  title: "ボムバトル",
+} as const;
+
+/** slot 0〜3 の色（あか、あお、きいろ、みどり） */
+export const SLOT_COLORS = ["#e5484d", "#3e63dd", "#f5c400", "#30a46c"] as const;
+
+/** 秒を切り上げて「分:秒」 */
+export function formatTime(ms: number): string {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+/** 2分までは残り時間、そのあとは「かべが せまる！」 */
+export function hudTimer(elapsedMs: number): string {
+  return elapsedMs < CONFIG.ROUND_MS ? formatTime(CONFIG.ROUND_MS - elapsedMs) : TEXT.wall;
+}
+
+export function roundResultText(result: RoundResult, names: Record<string, string>): string {
+  return result.kind === "draw" ? TEXT.draw : `${names[result.winnerId] ?? ""} の かち！`;
+}
+
+export function championText(name: string): string {
+  return `ゆうしょう ${name}`;
+}
+
+/** 参加用のアドレス /r/1234 から部屋番号を読む */
+export function parseRoomPath(path: string): string | null {
+  const m = path.match(/^\/r\/(\d{4})\/?$/);
+  return m ? m[1] : null;
+}
+
+/** つなぎ直しの間隔。1、2、4 秒、そのあとは 5 秒 */
+export function backoffMs(attempt: number): number {
+  return Math.min(1000 * 2 ** attempt, 5000);
+}
