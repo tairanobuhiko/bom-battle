@@ -30,6 +30,22 @@ export function canEnter(s: RoundState, x: number, y: number, wallPass = false):
   return !s.bombs.some((b) => b.x === x && b.y === y);
 }
 
+/** キャラが x, y のマスにいる、または進んでいる途中 */
+function occupies(p: Player, x: number, y: number): boolean {
+  if (p.x === x && p.y === y) return true;
+  if (!p.move) return false;
+  const d = DIR_DELTA[p.move.dir];
+  return p.x + d.dx === x && p.y + d.dy === y;
+}
+
+/** 滑るボムが入れるマス: 床で、ほかのボムがなく、キャラがいない。アイテムは通り越す */
+export function canBombEnter(s: RoundState, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= s.width || y >= s.height) return false;
+  if (s.tiles[y * s.width + x] !== "floor") return false;
+  if (s.bombs.some((b) => b.x === x && b.y === y)) return false;
+  return !s.players.some((p) => p.alive && occupies(p, x, y));
+}
+
 export function stepMovement(s: RoundState, inputs: Record<string, PlayerInput>): void {
   for (const p of s.players) {
     if (!p.alive) continue;
@@ -47,7 +63,17 @@ export function stepMovement(s: RoundState, inputs: Record<string, PlayerInput>)
     }
     const dir = inputs[p.id]?.dir ?? null;
     if (!dir) continue;
+    // 止まっているときだけ向きを変える（ふさがれて進めなくても、押した方を向く）
+    p.facing = dir;
     const d = DIR_DELTA[dir];
-    if (canEnter(s, p.x + d.dx, p.y + d.dy, p.wallPass)) p.move = { dir, progressMs: carry };
+    const nx = p.x + d.dx;
+    const ny = p.y + d.dy;
+    if (canEnter(s, nx, ny, p.wallPass)) {
+      p.move = { dir, progressMs: carry };
+    } else if (p.kick) {
+      // キック: ボムに向かって歩くと、ボムを滑らせる。自分はその場に残る
+      const bomb = s.bombs.find((b) => b.x === nx && b.y === ny && !b.slide);
+      if (bomb && canBombEnter(s, nx + d.dx, ny + d.dy)) bomb.slide = { dir, progressMs: 0 };
+    }
   }
 }

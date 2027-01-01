@@ -1,6 +1,6 @@
 export type Dir = "up" | "down" | "left" | "right";
 export type Tile = "wall" | "block" | "floor";
-export type ItemKind = "bomb" | "fire" | "speed" | "fullFire" | "speedDown" | "wallPass";
+export type ItemKind = "bomb" | "fire" | "speed" | "fullFire" | "speedDown" | "wallPass" | "kick" | "punch";
 
 export interface Player {
   id: string;
@@ -16,6 +16,12 @@ export interface Player {
   speedLevel: number;
   /** 壁抜け。そのラウンドの間、壊せるブロックを通り抜けられる */
   wallPass: boolean;
+  /** ボムキック。ボムに向かって歩くと、ボムを滑らせる */
+  kick: boolean;
+  /** ボムパンチ。向いている方の隣にボムがあるとき、ボムを置く入力でボムを飛ばす */
+  punch: boolean;
+  /** 最後に押した向き。止まっていても覚えている（パンチの向きと、目の向き） */
+  facing: Dir;
   /** そのラウンドで取ったアイテムの数。取ったときの音を鳴らすのに使う */
   pickups: number;
 }
@@ -26,6 +32,10 @@ export interface Bomb {
   ownerId: string;
   fuseMs: number;
   fire: number;
+  /** キックで滑っている途中。progressMs は、次のマスへ向かって進んだ時間 */
+  slide?: { dir: Dir; progressMs: number };
+  /** パンチで飛んでいる途中。画面で弧を描くためのもので、ゲームの中ではもう落ちる先のマスにある */
+  flight?: { fromX: number; fromY: number; progressMs: number };
 }
 
 export interface Blast {

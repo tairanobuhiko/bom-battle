@@ -1,5 +1,5 @@
 import { CONFIG } from "../shared/config";
-import { placeBombs, updateBombs } from "./bombs";
+import { moveBombs, placeBombs, updateBombs } from "./bombs";
 import { currentTile, stepMovement } from "./movement";
 import { closeDueRings, warningRing } from "./rings";
 import type { PlayerInput, RoundState } from "./types";
@@ -21,6 +21,8 @@ function pickupItems(s: RoundState): void {
     if (kind === "fullFire") p.fire = CONFIG.MAX_FIRE;
     if (kind === "speedDown") p.speedLevel = Math.max(p.speedLevel - 1, CONFIG.MIN_SPEED_LEVEL);
     if (kind === "wallPass") p.wallPass = true;
+    if (kind === "kick") p.kick = true;
+    if (kind === "punch") p.punch = true;
   }
 }
 
@@ -45,6 +47,7 @@ export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>): v
   if (s.result) return;
   placeBombs(s, inputs);
   stepMovement(s, inputs);
+  moveBombs(s);
   pickupItems(s);
   updateBombs(s);
   s.elapsedMs += CONFIG.TICK_MS;

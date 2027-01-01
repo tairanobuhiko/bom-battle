@@ -5,9 +5,14 @@ export const CONFIG = {
   BOARD_H: 13,
   SOFT_BLOCK_RATE: 0.6,
   ITEM_RATE: 0.3,
-  /** アイテムの種類ごとの出やすさ（重み）。3:3:3:1:1:1 で、bomb は 25%、wallPass は約8% */
-  ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1 },
+  /** アイテムの種類ごとの出やすさ（重み）。最初からある3つは3、あとから足したものは1。今は bomb が約21%、足したものが約7% */
+  ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1 },
   FUSE_MS: 2500,
+  /** キックしたボムが1マス滑る時間 */
+  SLIDE_MS: 100,
+  /** パンチでボムを飛ばすマス数と、飛んで見える時間（ゲームの中では一瞬で落ちる） */
+  PUNCH_TILES: 3,
+  FLY_MS: 300,
   BLAST_MS: 500,
   START_BOMBS: 1,
   START_FIRE: 2,

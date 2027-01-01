@@ -2,7 +2,7 @@
 import { ringOf } from "../game/rings";
 import type { PublicRound } from "../game/round";
 import { CONFIG } from "../shared/config";
-import { playerDrawPos } from "./dpad";
+import { bombDrawPos, playerDrawPos } from "./dpad";
 import { drawItemIcon } from "./icons";
 import { TEXT } from "./text";
 
@@ -68,10 +68,19 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
 
   for (const it of round.items) drawItemIcon(ctx, it.x * t, it.y * t, t, it.kind);
 
+  const since = Math.min(o.sinceMs, CONFIG.TICK_MS);
   for (const b of round.bombs) {
     const pulse = 1 + 0.06 * Math.sin(o.nowMs / 120);
-    const cx = b.x * t + t / 2;
-    const cy = b.y * t + t / 2;
+    const pos = bombDrawPos(b, since);
+    const cx = pos.x * t + t / 2;
+    const cy = (pos.y - pos.lift) * t + t / 2;
+    if (pos.lift > 0) {
+      // 飛んでいるときは、下に影を描く
+      ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+      ctx.beginPath();
+      ctx.arc(cx, pos.y * t + t / 2, t * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = COLOR.bomb;
     ctx.beginPath();
     ctx.arc(cx, cy, t * 0.36 * pulse, 0, Math.PI * 2);
@@ -90,11 +99,10 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
     ctx.fillRect(b.x * t + t * 0.25, b.y * t + t * 0.25, t * 0.5, t * 0.5);
   }
 
-  const since = Math.min(o.sinceMs, CONFIG.TICK_MS);
   for (const p of round.players) {
     if (!p.alive) continue;
     const pos = playerDrawPos({ ...p, move: p.move && { ...p.move, progressMs: p.move.progressMs + since } });
-    drawCharacter(ctx, pos.x * t + t / 2, pos.y * t + t / 2, t, o.colors[p.id] ?? "#ffffff", p.move?.dir ?? "down");
+    drawCharacter(ctx, pos.x * t + t / 2, pos.y * t + t / 2, t, o.colors[p.id] ?? "#ffffff", p.move?.dir ?? p.facing);
     if (p.id === o.selfId) drawSelfLabel(ctx, pos.x * t + t / 2, pos.y * t - t * 0.1, t);
   }
 }

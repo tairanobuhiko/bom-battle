@@ -27,6 +27,8 @@ const ITEM_BG: Record<ItemKind, string> = {
   fullFire: "#9d0208",
   speedDown: "#7b2cbf",
   wallPass: "#40916c",
+  kick: "#ff70a6",
+  punch: "#ffd60a",
 };
 
 export function roundRect(pen: Pen, x: number, y: number, w: number, h: number, r: number): void {
@@ -52,7 +54,9 @@ export function drawItemIcon(pen: Pen, px: number, py: number, t: number, kind: 
   else if (kind === "speed") drawShoe(pen, X, Y, t);
   else if (kind === "fullFire") drawFullFire(pen, X, Y, t);
   else if (kind === "speedDown") drawSnail(pen, X, Y, t);
-  else drawGhost(pen, X, Y, t);
+  else if (kind === "wallPass") drawGhost(pen, X, Y, t);
+  else if (kind === "kick") drawKick(pen, X, Y, t);
+  else drawGlove(pen, X, Y, t);
 }
 
 type At = (f: number) => number;
@@ -240,5 +244,81 @@ function drawGhost(pen: Pen, X: At, Y: At, t: number): void {
     pen.beginPath();
     pen.arc(X(x), Y(0.44), t * 0.035, 0, Math.PI * 2);
     pen.fill();
+  }
+}
+
+/** ボムを蹴る: 白いくつと、蹴られたボム */
+function drawKick(pen: Pen, X: At, Y: At, t: number): void {
+  // ボムと導火線
+  pen.strokeStyle = "#f1e3c8";
+  pen.lineWidth = t * 0.04;
+  pen.lineCap = "round";
+  pen.beginPath();
+  pen.moveTo(X(0.7), Y(0.42));
+  pen.lineTo(X(0.76), Y(0.28));
+  pen.stroke();
+  pen.fillStyle = "#1b1d2b";
+  pen.beginPath();
+  pen.arc(X(0.66), Y(0.56), t * 0.18, 0, Math.PI * 2);
+  pen.fill();
+  // くつ（足首から下。つま先がボムに当たっている）
+  pen.fillStyle = "#ffffff";
+  pen.lineJoin = "round";
+  pen.beginPath();
+  pen.moveTo(X(0.16), Y(0.26));
+  pen.lineTo(X(0.3), Y(0.26));
+  pen.lineTo(X(0.3), Y(0.5));
+  pen.quadraticCurveTo(X(0.47), Y(0.52), X(0.47), Y(0.64));
+  pen.lineTo(X(0.47), Y(0.72));
+  pen.lineTo(X(0.16), Y(0.72));
+  pen.closePath();
+  pen.fill();
+  pen.fillStyle = "#ef476f";
+  pen.fillRect(X(0.16), Y(0.67), t * 0.31, t * 0.05);
+  // ぶつかった印
+  pen.strokeStyle = "#ffffff";
+  pen.lineWidth = t * 0.04;
+  for (const [x0, y0, x1, y1] of [
+    [0.44, 0.34, 0.47, 0.42],
+    [0.52, 0.28, 0.53, 0.37],
+  ]) {
+    pen.beginPath();
+    pen.moveTo(X(x0), Y(y0));
+    pen.lineTo(X(x1), Y(y1));
+    pen.stroke();
+  }
+}
+
+/** ボムを飛ばす: 前へ突き出した赤いグローブ */
+function drawGlove(pen: Pen, X: At, Y: At, t: number): void {
+  // 手首の白い部分
+  pen.fillStyle = "#ffffff";
+  roundRect(pen, X(0.14), Y(0.36), t * 0.17, t * 0.3, t * 0.04);
+  pen.fill();
+  // こぶしと、下のふくらみ（親指）
+  pen.fillStyle = "#e63946";
+  roundRect(pen, X(0.28), Y(0.24), t * 0.46, t * 0.46, t * 0.18);
+  pen.fill();
+  pen.beginPath();
+  pen.arc(X(0.46), Y(0.68), t * 0.1, 0, Math.PI * 2);
+  pen.fill();
+  // 指の線
+  pen.strokeStyle = "#9d0208";
+  pen.lineWidth = t * 0.03;
+  pen.lineCap = "round";
+  for (const y of [0.38, 0.5]) {
+    pen.beginPath();
+    pen.moveTo(X(0.58), Y(y));
+    pen.lineTo(X(0.7), Y(y));
+    pen.stroke();
+  }
+  // 前へ飛ぶ線
+  pen.strokeStyle = "#1b1d2b";
+  pen.lineWidth = t * 0.04;
+  for (const y of [0.34, 0.47, 0.6]) {
+    pen.beginPath();
+    pen.moveTo(X(0.79), Y(y));
+    pen.lineTo(X(0.88), Y(y));
+    pen.stroke();
   }
 }
