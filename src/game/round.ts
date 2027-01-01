@@ -20,8 +20,15 @@ function pickupItems(s: RoundState): void {
     if (kind === "speed") p.speedLevel = Math.min(p.speedLevel + 1, CONFIG.MAX_SPEED_LEVEL);
     if (kind === "fullFire") p.fire = CONFIG.MAX_FIRE;
     if (kind === "speedDown") p.speedLevel = Math.max(p.speedLevel - 1, CONFIG.MIN_SPEED_LEVEL);
-    if (kind === "pierce") p.pierce = true;
-    if (kind === "remote") p.remote = true;
+    // 貫通とリモコンは、どちらか1つだけ持てる。あとで取ったほうに入れ替わる
+    if (kind === "pierce") {
+      p.pierce = true;
+      p.remote = false;
+    }
+    if (kind === "remote") {
+      p.remote = true;
+      p.pierce = false;
+    }
     if (kind === "wallPass") p.wallPass = true;
     if (kind === "kick") p.kick = true;
     if (kind === "punch") p.punch = true;

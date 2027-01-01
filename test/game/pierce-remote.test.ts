@@ -100,14 +100,24 @@ describe("リモコンボム", () => {
     expect(s.bombs).toEqual([]);
   });
 
-  it("貫通ボムとリモコンボムの両方を持つと、時間では爆発せず、爆発の操作でブロックを貫通する", () => {
-    const s = fromAscii(["#######", "#1BB..#", "#.....#", "#....2#", "#######"]);
-    Object.assign(s.players[0], { pierce: true, remote: true, fire: 3 });
-    placeBombs(s, TAP);
-    for (let i = 0; i < (CONFIG.FUSE_MS / CONFIG.TICK_MS) * 2; i++) tickRound(s, {});
-    expect(bombAt(s)).toEqual(["1,1"]);
+  it("リモコンボムを置いてから貫通に入れ替わっても、置いてあるリモコンボムは爆発の操作で爆発する。そのあと置くボムは貫通ボム", () => {
+    const s = fromAscii(["#########", "#1.t....#", "#.......#", "#......2#", "#########"]);
+    Object.assign(s.players[0], { remote: true, maxBombs: 2 });
+    tickRound(s, TAP);
+    // 右へ歩いて貫通を取り、立ち止まる
+    for (let i = 0; i < 20; i++) tickRound(s, { p1: input("right") });
+    for (let i = 0; i < 10; i++) tickRound(s, {});
+    const x = s.players[0].x;
+    expect(x).toBeGreaterThanOrEqual(4);
+    expect(s.players[0]).toMatchObject({ move: null, pierce: true, remote: false });
+    expect(hasRemoteBombs(s.bombs, "p1")).toBe(true);
+    tickRound(s, TAP);
+    expect(s.bombs.map((b) => [`${b.x},${b.y}`, !!b.remote, !!b.pierce])).toEqual([
+      ["1,1", true, false],
+      [`${x},1`, false, true],
+    ]);
     tickRound(s, BOOM);
-    expect([tileAt(s, 2, 1), tileAt(s, 3, 1)]).toEqual(["floor", "floor"]);
+    expect(bombAt(s)).toEqual([`${x},1`]);
   });
 
   it("爆発のボタンを出すかどうか: その人のリモコンボムが盤面にあるときだけ true", () => {

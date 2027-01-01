@@ -61,10 +61,18 @@ describe("ラウンドの進行", () => {
     expect(s.players[0]).toMatchObject({ kick: true, punch: true, pickups: 2 });
   });
 
-  it("貫通ボムとリモコンボムを取ると、そのラウンドの間使える", () => {
+  it("貫通ボムとリモコンボムは、どちらか1つだけ持てる。貫通のあとにリモコンを取ると、リモコンに入れ替わる", () => {
     const s = fromAscii(["######", "#1tr.#", "#2...#", "######"]);
+    for (let i = 0; i < 6; i++) tickRound(s, { p1: input("right") });
+    expect(s.players[0]).toMatchObject({ pierce: true, remote: false, pickups: 1 });
+    for (let i = 0; i < 14; i++) tickRound(s, { p1: input("right") });
+    expect(s.players[0]).toMatchObject({ pierce: false, remote: true, pickups: 2 });
+  });
+
+  it("リモコンのあとに貫通を取ると、貫通に入れ替わる", () => {
+    const s = fromAscii(["######", "#1rt.#", "#2...#", "######"]);
     for (let i = 0; i < 20; i++) tickRound(s, { p1: input("right") });
-    expect(s.players[0]).toMatchObject({ pierce: true, remote: true, pickups: 2 });
+    expect(s.players[0]).toMatchObject({ pierce: true, remote: false, pickups: 2 });
   });
 
   it("どのアイテムを取っても、取った数（pickups）が1ずつ増える", () => {
