@@ -28,8 +28,18 @@ describe("1マスずつの移動", () => {
     expect(s.players[0].x).toBe(3);
   });
 
-  it("moveMs は 250, 220, 190, 160", () => {
+  it("moveMs は 250, 220, 190, 160。始めより1段階遅い（-1）と 280", () => {
     expect([0, 1, 2, 3].map(moveMs)).toEqual([250, 220, 190, 160]);
+    expect(moveMs(-1)).toBe(280);
+  });
+
+  it("壁抜けを持っていると、ブロックには進めるが、壁とボムには進めない", () => {
+    for (const [row, x] of [["#1B.#", 2], ["#1#.#", 1], ["#1o.#", 1]] as const) {
+      const s = fromAscii(["#####", row, "#####"]);
+      s.players[0].wallPass = true;
+      stepN(s, R, 6);
+      expect(s.players[0].x).toBe(x);
+    }
   });
 
   it("壁、ブロック、ボムのマスには進み始めない", () => {

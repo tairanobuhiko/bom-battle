@@ -14,9 +14,13 @@ function pickupItems(s: RoundState): void {
     if (i < 0) continue;
     const kind = s.items[i].kind;
     s.items.splice(i, 1);
+    p.pickups += 1;
     if (kind === "bomb") p.maxBombs = Math.min(p.maxBombs + 1, CONFIG.MAX_BOMBS);
     if (kind === "fire") p.fire = Math.min(p.fire + 1, CONFIG.MAX_FIRE);
     if (kind === "speed") p.speedLevel = Math.min(p.speedLevel + 1, CONFIG.MAX_SPEED_LEVEL);
+    if (kind === "fullFire") p.fire = CONFIG.MAX_FIRE;
+    if (kind === "speedDown") p.speedLevel = Math.max(p.speedLevel - 1, CONFIG.MIN_SPEED_LEVEL);
+    if (kind === "wallPass") p.wallPass = true;
   }
 }
 

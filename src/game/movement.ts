@@ -8,7 +8,7 @@ export const DIR_DELTA: Record<Dir, { dx: number; dy: number }> = {
   right: { dx: 1, dy: 0 },
 };
 
-/** 1マス進むのにかかる時間。くつ1つで MOVE_MS_STEP ずつ速くなる */
+/** 1マス進むのにかかる時間。くつ1つで MOVE_MS_STEP ずつ速くなり、スピードダウン1つで遅くなる */
 export function moveMs(speedLevel: number): number {
   return CONFIG.MOVE_MS - CONFIG.MOVE_MS_STEP * speedLevel;
 }
@@ -22,10 +22,11 @@ export function currentTile(p: Player): { x: number; y: number } {
   return { x: p.x, y: p.y };
 }
 
-/** 床で、ボムがないマスにだけ進み始められる */
-export function canEnter(s: RoundState, x: number, y: number): boolean {
+/** 床で、ボムがないマスにだけ進み始められる。壁抜けを持っていれば、壊せるブロックにも進める */
+export function canEnter(s: RoundState, x: number, y: number, wallPass = false): boolean {
   if (x < 0 || y < 0 || x >= s.width || y >= s.height) return false;
-  if (s.tiles[y * s.width + x] !== "floor") return false;
+  const tile = s.tiles[y * s.width + x];
+  if (tile !== "floor" && !(wallPass && tile === "block")) return false;
   return !s.bombs.some((b) => b.x === x && b.y === y);
 }
 
@@ -47,6 +48,6 @@ export function stepMovement(s: RoundState, inputs: Record<string, PlayerInput>)
     const dir = inputs[p.id]?.dir ?? null;
     if (!dir) continue;
     const d = DIR_DELTA[dir];
-    if (canEnter(s, p.x + d.dx, p.y + d.dy)) p.move = { dir, progressMs: carry };
+    if (canEnter(s, p.x + d.dx, p.y + d.dy, p.wallPass)) p.move = { dir, progressMs: carry };
   }
 }

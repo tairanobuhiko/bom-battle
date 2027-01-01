@@ -29,10 +29,8 @@ export function stateSounds(prev: PublicRound | null, next: PublicRound, selfId:
 
   const meBefore = prev.players.find((p) => p.id === selfId);
   const meNow = next.players.find((p) => p.id === selfId);
-  if (
-    meBefore && meNow &&
-    (meNow.maxBombs > meBefore.maxBombs || meNow.fire > meBefore.fire || meNow.speedLevel > meBefore.speedLevel)
-  ) out.add("item");
+  // 取った数が増えたら鳴らす。スピードダウンのように弱くなるアイテムでも鳴る
+  if (meBefore && meNow && meNow.pickups > meBefore.pickups) out.add("item");
 
   const aliveBefore = new Set(prev.players.filter((p) => p.alive).map((p) => p.id));
   if (next.players.some((p) => !p.alive && aliveBefore.has(p.id))) out.add("out");
