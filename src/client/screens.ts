@@ -2,6 +2,8 @@ import QRCode from "qrcode";
 import type { LobbyMember, ServerMessage } from "../shared/protocol";
 import { SLOT_NAMES } from "../shared/config";
 import { hudTimer, SLOT_COLORS, TEXT } from "./text";
+import { drawCurseBadge, drawItemIcon, type Pen } from "./icons";
+import { itemGuide } from "./items-guide";
 
 export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -19,6 +21,11 @@ export function fillTexts(): void {
 let current: ScreenName = "top";
 export const currentScreen = () => current;
 export function showScreen(name: ScreenName): void {
+  // 画面が変わったら、上に重ねた画面は閉じる（アイテムの説明を見ている間にスタートが押されたときなど）
+  if (name !== current) {
+    $("leave-dialog").hidden = true;
+    $("items-dialog").hidden = true;
+  }
   current = name;
   for (const s of ["top", "name", "lobby", "game", "result"] as const) $(`screen-${s}`).hidden = s !== name;
   // 音のボタンは、ロビーとゲーム画面だけに出す
@@ -104,4 +111,57 @@ export function renderMatchResult(title: string, members: LobbyMember[], scores:
     ...members.filter((m) => m.playerId in scores).map((m) => memberItem({ ...m, connected: true }, `  ${scores[m.playerId]}`)),
   );
   showScreen("result");
+}
+
+/** 小さな Canvas に、図形の絵を描く（画面の細かさに合わせる） */
+function iconCanvas(cssPx: number, draw: (pen: Pen) => void): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  const dpr = window.devicePixelRatio || 1;
+  c.width = c.height = Math.round(cssPx * dpr);
+  c.style.width = c.style.height = `${cssPx}px`;
+  const ctx = c.getContext("2d")!;
+  ctx.scale(dpr, dpr);
+  draw(ctx);
+  return c;
+}
+
+/** アイテムの説明の一覧。絵は盤面と同じ drawItemIcon で描く */
+function itemRow(row: ReturnType<typeof itemGuide>[number]): HTMLLIElement {
+  const li = document.createElement("li");
+  const text = document.createElement("div");
+  text.className = "item-text";
+  text.textContent = row.text;
+  const meta = document.createElement("div");
+  meta.className = "item-meta";
+  meta.textContent = TEXT.rarity[row.rarity];
+  if (row.bad) {
+    const bad = document.createElement("span");
+    bad.className = "item-bad";
+    bad.textContent = TEXT.itemBad;
+    meta.append("　", bad);
+  }
+  const body = document.createElement("div");
+  body.append(text, meta);
+  li.append(iconCanvas(40, (pen) => drawItemIcon(pen, 0, 0, 40, row.kind)), body);
+  if (row.curses.length > 0) {
+    const list = document.createElement("div");
+    list.className = "curse-list";
+    for (const kind of row.curses) {
+      const item = document.createElement("span");
+      item.append(iconCanvas(26, (pen) => drawCurseBadge(pen, 13, 13, 12, kind)), TEXT.curses[kind]);
+      list.append(item);
+    }
+    li.append(list);
+  }
+  return li;
+}
+
+let guideBuilt = false;
+export function openItemGuide(): void {
+  if (!guideBuilt) {
+    $("items-list").replaceChildren(...itemGuide().map(itemRow));
+    guideBuilt = true;
+  }
+  $("items-dialog").hidden = false;
+  $("items-list").scrollTop = 0;
 }

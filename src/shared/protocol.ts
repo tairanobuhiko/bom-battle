@@ -11,7 +11,9 @@ export type ClientMessage =
   | { t: "detonate" }
   /** やられた人が、ボムを投げ込むマス */
   | { t: "throw"; x: number; y: number }
-  | { t: "start" };
+  | { t: "start" }
+  /** 自分で部屋を抜ける。電波が弱くて切れただけのときは送らない（席を取っておく） */
+  | { t: "leave" };
 
 export interface LobbyMember {
   playerId: string;

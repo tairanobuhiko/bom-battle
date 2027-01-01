@@ -20,6 +20,14 @@ async function twoPlayers(code: string) {
   return { a, aid, b, bid };
 }
 
+/** 作った人と、もう2人を部屋に入れる */
+async function threePlayers(code: string) {
+  const { a, aid, b, bid } = await twoPlayers(code);
+  const c = await openSocket(code);
+  const cid = await join(c, "tc", "ちい");
+  return { a, aid, b, bid, c, cid };
+}
+
 afterEach(closeAll);
 
 describe("部屋サーバーと Worker の入口", () => {
@@ -193,5 +201,63 @@ describe("部屋サーバーと Worker の入口", () => {
     await c.next(isLobby((l) => l.members.some((m) => m.playerId === cid && m.waiting)));
     await sleep(300);
     expect(c.messages.some((m) => m.t === "state")).toBe(false);
+  });
+});
+
+describe("部屋を抜ける（leave）", () => {
+  it("待機中に抜けると、コード4002で閉じ、ほかの人の一覧から消える", async () => {
+    const { a, b, bid } = await twoPlayers("1020");
+    b.send({ t: "leave" });
+    expect((await b.closed()).code).toBe(4002);
+    await a.next(isLobby((l) => l.members.length === 1 && !l.members.some((m) => m.playerId === bid)));
+  });
+
+  it("部屋を作った人が抜けても、残った人がホストになってスタートを押せる", async () => {
+    const { a, b, bid, c } = await threePlayers("1021");
+    a.send({ t: "leave" });
+    await b.next(isLobby((l) => l.hostId === bid && l.members.length === 2));
+    b.send({ t: "start" });
+    expect(await c.next(isState())).toMatchObject({ phase: "playing" });
+  });
+
+  it("試合中に抜けると、その人のキャラはすぐにやられたことになり、ほかの人で試合が続く", async () => {
+    const { a, b, c, cid } = await threePlayers("1022");
+    a.send({ t: "start" });
+    await c.next(isState());
+    c.send({ t: "leave" });
+    await a.next(isLobby((l) => l.playing && l.members.length === 2 && !l.members.some((m) => m.playerId === cid)));
+    const st = (await b.next(isState((s) => s.round.players.some((p) => p.id === cid && !p.alive)))) as State;
+    expect(st.phase).toBe("playing");
+    expect(st.round.players.filter((p) => p.alive)).toHaveLength(2);
+    await runInDurableObject(roomStub("1022"), (room: Room) => expect(room.isTicking()).toBe(true));
+  });
+
+  it("試合中に抜けて、試合に出ている人が1人になったら、試合を終えて全員を待機に戻す", async () => {
+    const { a, b } = await twoPlayers("1023");
+    a.send({ t: "start" });
+    await a.next(isState());
+    b.send({ t: "leave" });
+    await a.next(isLobby((l) => !l.playing && l.members.length === 1));
+    await runInDurableObject(roomStub("1023"), (room: Room) => expect(room.isTicking()).toBe(false));
+  });
+
+  it("試合中に抜けた人が入り直すと、次の試合からの参加（待ち）になる", async () => {
+    const { a, c, cid } = await threePlayers("1024");
+    a.send({ t: "start" });
+    await c.next(isState());
+    c.send({ t: "leave" });
+    await c.closed();
+    const c2 = await openSocket("1024");
+    const cid2 = await join(c2, "tc", "ちい");
+    expect(cid2).not.toBe(cid);
+    await a.next(isLobby((l) => l.members.some((m) => m.playerId === cid2 && m.waiting)));
+  });
+
+  it("抜けずに切れただけなら、今までどおり席を取っておく", async () => {
+    const { a, c, cid } = await threePlayers("1025");
+    a.send({ t: "start" });
+    await c.next(isState());
+    c.close();
+    await a.next(isLobby((l) => l.members.some((m) => m.playerId === cid && !m.connected)));
   });
 });

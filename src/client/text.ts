@@ -1,6 +1,25 @@
 // 画面の文言と、表示用の小さな関数。DOM は使わない（テストから読み込むため）
-import type { Curse, RoundResult } from "../game/types";
+import type { Curse, ItemKind, RoundResult } from "../game/types";
+import type { Rarity } from "./items-guide";
 import { CONFIG } from "../shared/config";
+
+/** 待機画面のアイテムの説明。小学生が読めるように、漢字を使わず短くする。アイテムを足したら、ここに書かないと型チェックで分かる */
+const ITEM_TEXT: Record<ItemKind, string> = {
+  bomb: "おける ボムが 1こ ふえる",
+  fire: "ばくふうが 1マス ながく なる",
+  speed: "あしが はやく なる",
+  fullFire: "ばくふうが すぐに いちばん ながく なる",
+  speedDown: "あしが おそく なる",
+  wallPass: "ちゃいろの ブロックを とおりぬけられる",
+  kick: "ボムを けって すべらせる",
+  punch: "となりの ボムを タップで とばす",
+  pierce: "ばくふうが ブロックを つきぬける",
+  remote: "ボタンで ボムを ばくはつ させる",
+  potion: "10びょう、したの どれかに なる",
+};
+
+/** アイテムの出やすさ */
+const RARITY_TEXT: Record<Rarity, string> = { often: "よく でる", sometimes: "ときどき でる", rare: "あまり でない" };
 
 export const TEXT = {
   create: "へやを つくる",
@@ -30,6 +49,17 @@ export const TEXT = {
   soundOn: "おと オン",
   soundOff: "おと オフ",
   install: "ホームがめんに おく",
+  leave: "へやを ぬける",
+  leaveShort: "ぬける",
+  leaveAsk: "ほんとうに へやを ぬける？",
+  leaveYes: "ぬける",
+  leaveNo: "やめる",
+  itemsOpen: "アイテムの せつめい",
+  itemsTitle: "アイテムの せつめい",
+  itemBad: "とると そん",
+  close: "とじる",
+  items: ITEM_TEXT,
+  rarity: RARITY_TEXT,
   /** ふしぎな びんの状態の名前 */
   curses: {
     bombRush: "ボムが とまらない",

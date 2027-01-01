@@ -8,9 +8,10 @@ import { connectRoom, isFormerMember, roomExists, type ConnStatus } from "./net"
 import { drawRound } from "./render";
 import { installOffer, isIos } from "./install";
 import {
-  currentScreen, fillTexts, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage, showNameScreen,
-  showOverlay, showScreen,
+  currentScreen, fillTexts, openItemGuide, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage,
+  showNameScreen, showOverlay, showScreen,
 } from "./screens";
+import { confettiDone, confettiFor, drawConfetti, type Piece } from "./confetti";
 import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
 import { championText, curseText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
 import { curseHint } from "./curse";
@@ -61,7 +62,42 @@ function resizeBoard(): void {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
+// ---- 優勝の紙吹雪 ----
+
+const confettiCanvas = document.getElementById("confetti") as HTMLCanvasElement;
+const confettiCtx = confettiCanvas.getContext("2d")!;
+let confetti: { pieces: Piece[]; startedAt: number } | null = null;
+
+/** 優勝が決まったら、結果画面に紙吹雪を降らせる。動きを減らす設定の人には降らせない */
+function startConfetti(championId: string, scores: Record<string, number>): void {
+  const champ = members().find((m) => m.playerId === championId);
+  if (!champ) return;
+  const others = members()
+    .filter((m) => m.playerId !== championId && m.playerId in scores)
+    .map((m) => SLOT_COLORS[m.slot]);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pieces = confettiFor({ champion: SLOT_COLORS[champ.slot], others }, reduced, Math.random);
+  if (!pieces) return;
+  const dpr = window.devicePixelRatio || 1;
+  confettiCanvas.width = window.innerWidth * dpr;
+  confettiCanvas.height = window.innerHeight * dpr;
+  confettiCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  confetti = { pieces, startedAt: performance.now() };
+}
+
+/** 紙吹雪を1コマ描く。降り終わるか、結果画面を離れたら止めて消す */
+function drawConfettiFrame(now: number): void {
+  if (!confetti) return;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  confettiCtx.clearRect(0, 0, w, h);
+  const t = now - confetti.startedAt;
+  if (currentScreen() !== "result" || confettiDone(confetti.pieces, t)) confetti = null;
+  else drawConfetti(confettiCtx, confetti.pieces, t, w, h);
+}
+
 function frame(now: number): void {
+  drawConfettiFrame(now);
   const st = app.lastState;
   if (currentScreen() === "game" && st) {
     const colors = Object.fromEntries(members().map((m) => [m.playerId, SLOT_COLORS[m.slot]]));
@@ -203,6 +239,7 @@ function onMessage(m: ServerMessage): void {
       showOverlay(null);
       void keepAwake(false);
       renderMatchResult(championText(names()[m.championId] ?? ""), members(), m.scores);
+      startConfetti(m.championId, m.scores);
       return;
     case "error":
       if (m.reason === "full") toTop(TEXT.full);
@@ -273,6 +310,20 @@ function init(): void {
   $("btn-cancel").onclick = () => toTop(null);
   $("btn-go").onclick = () => void onGo();
   $("btn-back").onclick = () => showScreen("lobby");
+  // 部屋を抜ける。押すと確かめる画面を出し、「ぬける」で抜けてホーム画面に戻る
+  const leaveDialog = $("leave-dialog");
+  for (const id of ["btn-leave-lobby", "btn-leave-game", "btn-leave-result"]) $(id).onclick = () => (leaveDialog.hidden = false);
+  $("btn-leave-no").onclick = () => (leaveDialog.hidden = true);
+  $("btn-leave-yes").onclick = () => {
+    leaveDialog.hidden = true;
+    app.conn?.leave();
+    app.conn = null;
+    void keepAwake(false);
+    toTop(null);
+  };
+  // アイテムの説明
+  $("btn-items").onclick = openItemGuide;
+  $("btn-items-close").onclick = () => ($("items-dialog").hidden = true);
 
   controls = attachControls({
     pad: $("pad"),

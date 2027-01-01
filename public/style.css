@@ -40,14 +40,52 @@ button:disabled { opacity: 0.4; }
 .members li.off { opacity: 0.4; }
 .chip { display: inline-block; width: 22px; height: 22px; border-radius: 50%; }
 .note { font-size: 18px; color: #ffd166; }
+/* 小さなボタンを横に並べる（待機画面の「アイテムの せつめい」と「へやを ぬける」など） */
+.row-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+/* 待機画面: 人が4人いると、背の低いスマホでは下がはみ出すので、そのときだけ縦に動かせるようにする。
+   中身は上下の auto の余白で真ん中に寄せる（はみ出したときに、上の部屋番号が切れないように） */
+#screen-lobby { justify-content: flex-start; gap: 12px; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+#screen-lobby > :first-child { margin-top: auto; }
+#screen-lobby > :last-child { margin-bottom: auto; }
+#screen-lobby .row-buttons { gap: 10px; }
+#screen-lobby .row-buttons button { font-size: 16px; padding: 8px 14px; }
+/* 部屋番号の字の上下の余白を詰める（背の低いスマホでも、4人いるときにスタートボタンまで見えるように） */
+#lobby-code { line-height: 1; }
+
+/* 結果画面: 紙吹雪は字とボタンの後ろに降らせ、押すのをじゃましない */
+#confetti { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#screen-result > :not(#confetti) { position: relative; z-index: 1; }
+#result-title { text-shadow: 0 2px 6px #000; }
+
+/* 画面の上に重ねる画面（部屋を抜けるか確かめる、アイテムの説明） */
+.dialog { position: fixed; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px); background: rgba(0, 0, 0, 0.6); }
+.dialog-box { width: min(100%, 380px); max-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 20px 16px; border-radius: 20px; background: #2b3242; font-size: 22px; text-align: center; }
+.dialog-box p { margin: 0; }
+.dialog-title { margin: 0; font-size: 22px; }
+/* 「やめる」「とじる」を目立たせ、「ぬける」は目立たせない（子どもが間違えて抜けないように） */
+button.stay { background: #ffd166; }
+/* アイテムの説明の一覧。画面全体では、なぞって動かないようにしているので、ここだけ縦に動かせるようにする */
+#items-list { list-style: none; margin: 0; padding: 0 4px; width: 100%; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; text-align: left; }
+#items-list li { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 4px 12px; }
+/* ことばの途中で折り返さず、空白のところで折り返す */
+.item-text { font-size: 17px; line-height: 1.4; word-break: keep-all; }
+.item-meta { font-size: 14px; color: #aab2c2; }
+.item-bad { color: #ff8fa3; font-weight: bold; }
+.curse-list { grid-column: 2; display: flex; flex-direction: column; gap: 4px; }
+.curse-list span { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.3; }
+.curse-list canvas { flex: none; }
 
 /* ゲーム画面: 上に勝ち数と残り時間、真ん中に盤面、下に指でなぞる場所 */
 .screen.game { justify-content: flex-start; gap: 8px; padding-top: 8px; position: relative; }
-#hud { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
-/* 右上の音のボタンと重ならないように、右をあける */
-.screen.game #hud { padding-right: 96px; }
+/* 1段目に「ぬける」と残り時間、2段目に勝ち数を横幅いっぱいに並べる（名前が長くても、名前と数が別の行に分かれないように） */
+#hud { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; font-size: 18px; }
+/* ゲーム画面の「ぬける」。なぞる場所から離れた左上に小さく出し、押すと確かめる画面を出す */
+button.tiny { flex: none; font-size: 14px; padding: 4px 10px; border-radius: 10px; background: #3a4255; color: #c9cfdb; }
+/* 右上の音のボタンと重ならないように、1段目の右をあける */
+.screen.game #hud-timer { margin-right: 96px; }
 #btn-sound { position: fixed; top: calc(env(safe-area-inset-top) + 8px); right: 12px; z-index: 5; font-size: 16px; padding: 6px 12px; border-radius: 12px; background: #3a4255; color: #f4f4f4; }
-#hud-scores { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+#hud-scores { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+#hud-scores span { white-space: nowrap; }
 #hud-timer { font-size: 22px; font-weight: bold; }
 #board { display: block; }
 #controls { position: relative; width: 100%; flex: 1; display: flex; padding: 0 0 16px; }

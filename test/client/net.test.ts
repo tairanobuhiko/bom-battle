@@ -123,3 +123,21 @@ describe("つなぎ直し", () => {
     ]);
   });
 });
+
+describe("部屋を抜ける", () => {
+  it("leave を1回だけ送って閉じ、切れても、つなぎ直さない", async () => {
+    const f = fakeEnv();
+    const statuses: ConnStatus[] = [];
+    const conn = start(f.env, statuses);
+    f.sockets[0].open();
+    conn.leave();
+    const leaves = f.sockets[0].sent.filter((d) => JSON.parse(d).t === "leave");
+    expect(leaves).toEqual([JSON.stringify({ t: "leave" })]);
+    expect(f.sockets[0].readyState).toBe(3);
+    f.sockets[0].drop(4002);
+    await flush();
+    expect(f.timers).toEqual([]);
+    expect(f.sockets).toHaveLength(1);
+    expect(statuses).toEqual(["open"]);
+  });
+});

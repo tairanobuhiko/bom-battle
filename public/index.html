@@ -40,12 +40,17 @@
       <ul id="lobby-members" class="members"></ul>
       <p id="lobby-waiting" class="note" data-text="waiting" hidden></p>
       <button id="btn-start" class="big" data-text="start" hidden></button>
+      <div class="row-buttons">
+        <button id="btn-items" class="small" data-text="itemsOpen"></button>
+        <button id="btn-leave-lobby" class="small" data-text="leave"></button>
+      </div>
     </section>
 
     <section id="screen-game" class="screen game" hidden>
       <div id="hud">
-        <div id="hud-scores"></div>
+        <button id="btn-leave-game" class="tiny" data-text="leaveShort"></button>
         <div id="hud-timer"></div>
+        <div id="hud-scores"></div>
       </div>
       <canvas id="board"></canvas>
       <div id="controls">
@@ -59,13 +64,31 @@
     </section>
 
     <section id="screen-result" class="screen" hidden>
+      <canvas id="confetti"></canvas>
       <h2 id="result-title" class="title"></h2>
       <ul id="result-scores" class="members"></ul>
       <button id="btn-back" class="big" data-text="back"></button>
+      <button id="btn-leave-result" class="small" data-text="leave"></button>
     </section>
 
     <button id="btn-sound" hidden></button>
     <div id="message" hidden></div>
+    <div id="leave-dialog" class="dialog" hidden>
+      <div class="dialog-box">
+        <p data-text="leaveAsk"></p>
+        <div class="row-buttons">
+          <button id="btn-leave-no" class="small stay" data-text="leaveNo"></button>
+          <button id="btn-leave-yes" class="small" data-text="leaveYes"></button>
+        </div>
+      </div>
+    </div>
+    <div id="items-dialog" class="dialog" hidden>
+      <div class="dialog-box">
+        <h2 class="dialog-title" data-text="itemsTitle"></h2>
+        <ul id="items-list"></ul>
+        <button id="btn-items-close" class="small stay" data-text="close"></button>
+      </div>
+    </div>
     <div id="portrait" data-text="portrait"></div>
   </main>
   <script type="module" src="/app.js"></script>
