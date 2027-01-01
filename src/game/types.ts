@@ -1,7 +1,13 @@
 export type Dir = "up" | "down" | "left" | "right";
 export type Tile = "wall" | "block" | "floor";
 export type ItemKind =
-  | "bomb" | "fire" | "speed" | "fullFire" | "speedDown" | "wallPass" | "kick" | "punch" | "pierce" | "remote";
+  | "bomb" | "fire" | "speed" | "fullFire" | "speedDown" | "wallPass" | "kick" | "punch" | "pierce" | "remote" | "potion";
+
+/**
+ * ふしぎな びんの状態。bombRush は勝手にボムを置く、noBomb はボムを置けない、quickFuse と slowFuse は置いたボムが早く・遅く爆発する、
+ * slowFeet と fastFeet は動きがとても遅く・速くなる
+ */
+export type Curse = "bombRush" | "noBomb" | "quickFuse" | "slowFuse" | "slowFeet" | "fastFeet";
 
 export interface Player {
   id: string;
@@ -33,6 +39,8 @@ export interface Player {
   throwsLeft: number;
   /** やられた人が、投げる予定のマス（1回目にタップしたマス）。全員の画面で赤く見せる */
   aim: { x: number; y: number } | null;
+  /** ふしぎな びんの状態と、残り時間。全員の画面で、頭の上に絵を出す */
+  curse: { kind: Curse; remainingMs: number } | null;
 }
 
 export interface Bomb {

@@ -3,7 +3,7 @@ import { ringOf } from "../game/rings";
 import type { PublicRound } from "../game/round";
 import { CONFIG } from "../shared/config";
 import { bombDrawPos, playerDrawPos } from "./dpad";
-import { drawBombBody, drawItemIcon, type Pen } from "./icons";
+import { drawBombBody, drawCurseBadge, drawItemIcon, type Pen } from "./icons";
 import { TEXT } from "./text";
 
 const COLOR = {
@@ -21,6 +21,8 @@ const COLOR = {
 
 /** やられた人が投げる予定のマス。点滅する壁の予告と見分けられるように、点滅させずに濃い赤の枠で囲む */
 export const AIM = { fill: "rgba(230, 57, 70, 0.45)", line: "#d00000" };
+
+export { BADGE } from "./icons";
 
 /** 盤面を描くのに使う Canvas の機能だけ。CanvasRenderingContext2D をそのまま渡せる */
 export interface BoardPen extends Pen {
@@ -138,7 +140,9 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
     if (!p.alive) continue;
     const pos = playerDrawPos({ ...p, move: p.move && { ...p.move, progressMs: p.move.progressMs + since } });
     drawCharacter(ctx, pos.x * t + t / 2, pos.y * t + t / 2, t, o.colors[p.id] ?? "#ffffff", p.move?.dir ?? p.facing);
-    if (p.id === o.selfId) drawSelfLabel(ctx, pos.x * t + t / 2, pos.y * t - t * 0.1, t);
+    // ふしぎな びんの状態は、頭の上に絵を出す（全員の画面）。「じぶん」の字は、その上にずらす
+    if (p.curse) drawCurseBadge(ctx, pos.x * t + t / 2, pos.y * t + t / 2 - t * 0.6, t * 0.36, p.curse.kind);
+    if (p.id === o.selfId) drawSelfLabel(ctx, pos.x * t + t / 2, pos.y * t - t * (p.curse ? 0.48 : 0.1), t);
   }
 }
 

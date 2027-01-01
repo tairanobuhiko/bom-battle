@@ -1,15 +1,26 @@
 import { CONFIG } from "../shared/config";
 import { canBombEnter, currentTile, DIR_DELTA } from "./movement";
-import type { Bomb, Dir, PlayerInput, RoundState } from "./types";
+import type { Bomb, Dir, Player, PlayerInput, RoundState } from "./types";
 
 const idxOf = (s: RoundState, x: number, y: number) => y * s.width + x;
 
-/** ボムボタンを押した人が、今いるマスにボムを置く。パンチを持っていて、向いている方の隣にボムがあれば、置かずに飛ばす */
+/** ふしぎな びんの状態で変わる、置いたボムが爆発するまでの時間 */
+function fuseOf(p: Player): number {
+  if (p.curse?.kind === "quickFuse") return CONFIG.QUICK_FUSE_MS;
+  if (p.curse?.kind === "slowFuse") return CONFIG.SLOW_FUSE_MS;
+  return CONFIG.FUSE_MS;
+}
+
+/**
+ * ボムボタンを押した人が、今いるマスにボムを置く。パンチを持っていて、向いている方の隣にボムがあれば、置かずに飛ばす。
+ * 「ボムが とまらない」の人は、押さなくても置けるときに置く（パンチはしない）。「ボムが おけない」の人は置けない（パンチはできる）
+ */
 export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): void {
   for (const p of s.players) {
-    if (!p.alive || !inputs[p.id]?.bomb) continue;
+    const pressed = !!inputs[p.id]?.bomb;
+    if (!p.alive || (!pressed && p.curse?.kind !== "bombRush")) continue;
     const { x, y } = currentTile(p);
-    if (p.punch) {
+    if (pressed && p.punch) {
       const d = DIR_DELTA[p.facing];
       const target = s.bombs.find((b) => b.x === x + d.dx && b.y === y + d.dy);
       if (target) {
@@ -17,13 +28,14 @@ export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): 
         continue;
       }
     }
+    if (p.curse?.kind === "noBomb") continue;
     // 壁抜けでブロックの中にいるときは置けない
     if (s.tiles[idxOf(s, x, y)] === "block") continue;
     const mine = s.bombs.filter((b) => b.ownerId === p.id).length;
     if (mine >= p.maxBombs) continue;
     if (s.bombs.some((b) => b.x === x && b.y === y)) continue;
-    // 火力、貫通、リモコンは、置いたときの値を使う
-    const bomb: Bomb = { x, y, ownerId: p.id, fuseMs: CONFIG.FUSE_MS, fire: p.fire };
+    // 火力、貫通、リモコン、爆発までの時間は、置いたときの値を使う
+    const bomb: Bomb = { x, y, ownerId: p.id, fuseMs: fuseOf(p), fire: p.fire };
     if (p.pierce) bomb.pierce = true;
     if (p.remote) bomb.remote = true;
     s.bombs.push(bomb);

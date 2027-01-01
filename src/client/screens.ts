@@ -11,7 +11,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 /** data-text の要素に TEXT の文言を入れる */
 export function fillTexts(): void {
   for (const el of document.querySelectorAll<HTMLElement>("[data-text]")) {
-    el.textContent = TEXT[el.dataset.text as keyof typeof TEXT] ?? "";
+    const text = TEXT[el.dataset.text as keyof typeof TEXT];
+    el.textContent = typeof text === "string" ? text : "";
   }
 }
 

@@ -44,7 +44,7 @@ export function tickMatch(m: MatchState, inputs: Record<string, PlayerInput>, rn
     return [];
   }
 
-  tickRound(m.round, inputs);
+  tickRound(m.round, inputs, rng);
   const result = m.round.result;
   if (!result) return [];
 

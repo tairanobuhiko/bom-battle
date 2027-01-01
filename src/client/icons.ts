@@ -1,5 +1,5 @@
 // アイテムの絵。絵の素材は使わず、図形だけで描く。DOM の型は使わない（テストから読み込むため）
-import type { ItemKind } from "../game/types";
+import type { Curse, ItemKind } from "../game/types";
 
 /** 絵を描くのに使う Canvas の機能だけ。CanvasRenderingContext2D をそのまま渡せる */
 export interface Pen {
@@ -31,7 +31,11 @@ const ITEM_BG: Record<ItemKind, string> = {
   punch: "#ffd60a",
   pierce: "#8d5524",
   remote: "#b8c0cc",
+  potion: "#101014",
 };
+
+/** ふしぎな びんの状態の、頭の上の絵の丸。白に近いうすむらさきで、キャラの目の白と見分ける */
+export const BADGE = { fill: "#f3e8ff", ring: "#9d4edd" };
 
 export function roundRect(pen: Pen, x: number, y: number, w: number, h: number, r: number): void {
   pen.beginPath();
@@ -86,7 +90,117 @@ export function drawItemIcon(pen: Pen, px: number, py: number, t: number, kind: 
   else if (kind === "kick") drawKick(pen, X, Y, t);
   else if (kind === "punch") drawGlove(pen, X, Y, t);
   else if (kind === "pierce") drawPierce(pen, X, Y, t);
+  else if (kind === "potion") drawPotion(pen, X, Y, t);
   else drawRemote(pen, X, Y, t);
+}
+
+/** ふしぎな びん: むらさきの丸いびんに、白い「？」（文字ではなく図形で描く） */
+function drawPotion(pen: Pen, X: At, Y: At, t: number): void {
+  // せん（コルク）と首
+  pen.fillStyle = "#a0522d";
+  roundRect(pen, X(0.41), Y(0.16), t * 0.18, t * 0.1, t * 0.03);
+  pen.fill();
+  pen.fillStyle = "#c77dff";
+  pen.fillRect(X(0.44), Y(0.25), t * 0.12, t * 0.16);
+  // 丸い体
+  pen.beginPath();
+  pen.arc(X(0.5), Y(0.6), t * 0.23, 0, Math.PI * 2);
+  pen.fill();
+  pen.fillStyle = "rgba(255, 255, 255, 0.35)";
+  pen.beginPath();
+  pen.arc(X(0.4), Y(0.52), t * 0.05, 0, Math.PI * 2);
+  pen.fill();
+  // 「？」: 上のかぎと、下の点
+  pen.strokeStyle = "#ffffff";
+  pen.lineWidth = t * 0.055;
+  pen.lineCap = "round";
+  pen.beginPath();
+  pen.arc(X(0.5), Y(0.56), t * 0.075, Math.PI, Math.PI * 2.4);
+  pen.lineTo(X(0.5), Y(0.67));
+  pen.stroke();
+  pen.fillStyle = "#ffffff";
+  pen.beginPath();
+  pen.arc(X(0.5), Y(0.75), t * 0.03, 0, Math.PI * 2);
+  pen.fill();
+}
+
+/** 小さいボム。fuse なら導火線と火花もつける */
+function miniBomb(pen: Pen, x: number, y: number, rr: number, fuse: boolean): void {
+  if (fuse) {
+    pen.strokeStyle = "#8d6e63";
+    pen.lineWidth = rr * 0.25;
+    pen.lineCap = "round";
+    pen.beginPath();
+    pen.moveTo(x + rr * 0.5, y - rr * 0.7);
+    pen.lineTo(x + rr * 0.85, y - rr * 1.05);
+    pen.stroke();
+    pen.fillStyle = "#ffb703";
+    pen.beginPath();
+    pen.arc(x + rr * 0.9, y - rr * 1.1, rr * 0.25, 0, Math.PI * 2);
+    pen.fill();
+  }
+  pen.fillStyle = "#1b1d2b";
+  pen.beginPath();
+  pen.arc(x, y, rr, 0, Math.PI * 2);
+  pen.fill();
+}
+
+/** 折れ線を、その色と太さで引く */
+function polyline(pen: Pen, color: string, width: number, pts: [number, number][]): void {
+  pen.strokeStyle = color;
+  pen.lineWidth = width;
+  pen.lineCap = "round";
+  pen.lineJoin = "round";
+  pen.beginPath();
+  pts.forEach(([x, y], i) => (i === 0 ? pen.moveTo(x, y) : pen.lineTo(x, y)));
+  pen.stroke();
+}
+
+/**
+ * ふしぎな びんの状態の絵。(cx, cy) を中心に、半径 r の丸の中に描く。
+ * ボムが2つ（とまらない）、ボムに赤い斜線（おけない）、ボムといなずま（すぐ ばくはつ）、ボムと「z」（ゆっくり ばくはつ）、
+ * かたつむり（あしが おそい）、二重の矢じるし（あしが はやい）
+ */
+export function drawCurseBadge(pen: Pen, cx: number, cy: number, r: number, kind: Curse): void {
+  pen.fillStyle = BADGE.fill;
+  pen.strokeStyle = BADGE.ring;
+  pen.lineWidth = r * 0.14;
+  pen.beginPath();
+  pen.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
+  pen.fill();
+  pen.stroke();
+  const P = (fx: number, fy: number): [number, number] => [cx + r * fx, cy + r * fy];
+  if (kind === "bombRush") {
+    miniBomb(pen, cx - r * 0.25, cy + r * 0.12, r * 0.3, true);
+    miniBomb(pen, cx + r * 0.22, cy + r * 0.2, r * 0.3, true);
+  } else if (kind === "noBomb") {
+    miniBomb(pen, cx, cy + r * 0.08, r * 0.38, false);
+    polyline(pen, "#e63946", r * 0.14, [P(-0.5, -0.5), P(0.5, 0.5)]);
+  } else if (kind === "quickFuse") {
+    miniBomb(pen, cx - r * 0.18, cy + r * 0.15, r * 0.35, false);
+    polyline(pen, "#ffb703", r * 0.12, [P(0.42, -0.6), P(0.22, -0.12), P(0.45, -0.12), P(0.25, 0.4)]);
+  } else if (kind === "slowFuse") {
+    miniBomb(pen, cx - r * 0.18, cy + r * 0.15, r * 0.35, false);
+    polyline(pen, "#3a86ff", r * 0.11, [P(0.2, -0.55), P(0.5, -0.55), P(0.2, -0.25), P(0.5, -0.25)]);
+  } else if (kind === "slowFeet") {
+    polyline(pen, "#f6d186", r * 0.18, [P(-0.5, 0.35), P(0.45, 0.35)]);
+    pen.fillStyle = "#f6d186";
+    pen.beginPath();
+    pen.arc(cx - r * 0.5, cy + r * 0.2, r * 0.13, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillStyle = "#e76f51";
+    pen.beginPath();
+    pen.arc(cx + r * 0.1, cy - r * 0.05, r * 0.35, 0, Math.PI * 2);
+    pen.fill();
+    pen.strokeStyle = "#6a2c1a";
+    pen.lineWidth = r * 0.08;
+    pen.beginPath();
+    pen.arc(cx + r * 0.1, cy - r * 0.05, r * 0.17, 0, Math.PI * 1.6);
+    pen.stroke();
+  } else {
+    polyline(pen, "#00a6d6", r * 0.16, [P(-0.45, -0.4), P(-0.05, 0), P(-0.45, 0.4)]);
+    polyline(pen, "#00a6d6", r * 0.16, [P(0, -0.4), P(0.4, 0), P(0, 0.4)]);
+  }
 }
 
 type At = (f: number) => number;

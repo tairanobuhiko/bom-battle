@@ -1,12 +1,13 @@
 import { CONFIG } from "../shared/config";
 import { detonateBombs, moveBombs, placeBombs, releaseRemoteBombs, throwBombs, updateBombs } from "./bombs";
+import { pickCurse, updateCurses } from "./curses";
 import { currentTile, stepMovement } from "./movement";
 import { closeDueRings, warningRing } from "./rings";
 import type { PlayerInput, RoundState } from "./types";
 
 export type PublicRound = Omit<RoundState, "hiddenItems"> & { warningRing: number | null };
 
-function pickupItems(s: RoundState): void {
+function pickupItems(s: RoundState, rng: () => number): void {
   for (const p of s.players) {
     if (!p.alive) continue;
     const { x, y } = currentTile(p);
@@ -32,6 +33,8 @@ function pickupItems(s: RoundState): void {
     if (kind === "wallPass") p.wallPass = true;
     if (kind === "kick") p.kick = true;
     if (kind === "punch") p.punch = true;
+    // ふしぎな びん: 6つの状態のどれかを乱数で選ぶ。状態の間に取ったときも、選び直して時間を始めから数える
+    if (kind === "potion") p.curse = { kind: pickCurse(rng()), remainingMs: CONFIG.CURSE_MS };
   }
 }
 
@@ -42,6 +45,7 @@ function knockOut(s: RoundState): void {
     const onBlast = s.blasts.some((b) => b.x === x && b.y === y);
     if (onBlast || s.tiles[y * s.width + x] === "wall") {
       p.alive = false;
+      p.curse = null;
       releaseRemoteBombs(s, p.id);
     }
   }
@@ -54,15 +58,16 @@ function decide(s: RoundState): void {
   else if (s.elapsedMs >= CONFIG.DRAW_MS) s.result = { kind: "draw" };
 }
 
-/** 1回の更新。入力の出どころ（スマホか CPU か）は区別しない */
-export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>): void {
+/** 1回の更新。入力の出どころ（スマホか CPU か）は区別しない。rng はふしぎな びんの状態を選ぶのに使う（渡さないときは、いつも1つ目） */
+export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>, rng: () => number = () => 0): void {
   if (s.result) return;
   placeBombs(s, inputs);
   throwBombs(s, inputs);
   detonateBombs(s, inputs);
   stepMovement(s, inputs);
   moveBombs(s);
-  pickupItems(s);
+  updateCurses(s);
+  pickupItems(s, rng);
   updateBombs(s);
   s.elapsedMs += CONFIG.TICK_MS;
   closeDueRings(s);

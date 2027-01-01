@@ -13,9 +13,16 @@ export function moveMs(speedLevel: number): number {
   return CONFIG.MOVE_MS - CONFIG.MOVE_MS_STEP * speedLevel;
 }
 
+/** そのキャラが1マス進むのにかかる時間。「あしが おそい」「あしが はやい」の間は、くつに関係なく決まった速さ */
+export function moveMsOf(p: Pick<Player, "speedLevel" | "curse">): number {
+  if (p.curse?.kind === "slowFeet") return CONFIG.SLOW_FEET_MOVE_MS;
+  if (p.curse?.kind === "fastFeet") return CONFIG.FAST_FEET_MOVE_MS;
+  return moveMs(p.speedLevel);
+}
+
 /** 当たり判定で使うマス。半分を過ぎたら次のマスにいるとみなす */
 export function currentTile(p: Player): { x: number; y: number } {
-  if (p.move && p.move.progressMs * 2 >= moveMs(p.speedLevel)) {
+  if (p.move && p.move.progressMs * 2 >= moveMsOf(p)) {
     const d = DIR_DELTA[p.move.dir];
     return { x: p.x + d.dx, y: p.y + d.dy };
   }
@@ -53,7 +60,7 @@ export function stepMovement(s: RoundState, inputs: Record<string, PlayerInput>)
     if (p.move) {
       // 一度進み始めたら、離しても向きを変えても、そのマスに着くまで進む
       p.move.progressMs += CONFIG.TICK_MS;
-      const ms = moveMs(p.speedLevel);
+      const ms = moveMsOf(p);
       if (p.move.progressMs < ms) continue;
       carry = p.move.progressMs - ms;
       const d = DIR_DELTA[p.move.dir];

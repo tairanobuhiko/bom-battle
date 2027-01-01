@@ -1,5 +1,5 @@
 // 指を動かした向きと、キャラとボムを描く位置の計算。DOM は使わない（テストから読み込むため）
-import { DIR_DELTA, moveMs } from "../game/movement";
+import { DIR_DELTA, moveMsOf } from "../game/movement";
 import type { Bomb, Dir, Player } from "../game/types";
 import { CONFIG } from "../shared/config";
 
@@ -14,10 +14,10 @@ export function dirFromVector(dx: number, dy: number, deadZonePx: number): Dir |
 }
 
 /** 動いている途中なら、進んだ割合の位置（マス単位） */
-export function playerDrawPos(p: Pick<Player, "x" | "y" | "move" | "speedLevel">): { x: number; y: number } {
+export function playerDrawPos(p: Pick<Player, "x" | "y" | "move" | "speedLevel" | "curse">): { x: number; y: number } {
   if (!p.move) return { x: p.x, y: p.y };
   const d = DIR_DELTA[p.move.dir];
-  const f = Math.min(1, p.move.progressMs / moveMs(p.speedLevel));
+  const f = Math.min(1, p.move.progressMs / moveMsOf(p));
   return { x: p.x + d.dx * f, y: p.y + d.dy * f };
 }
 

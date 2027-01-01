@@ -7,10 +7,18 @@ export const CONFIG = {
   ITEM_RATE: 0.3,
   /**
    * アイテムの種類ごとの出やすさ（重み）。最初からある3つは3、あとから足したものは1、貫通とリモコンは0.5。
-   * 今は bomb が20%、重み1のものが約6.7%、貫通とリモコンが約3.3%
+   * 今は bomb が約19%、重み1のもの（ふしぎな びんも）が約6.3%、貫通とリモコンが約3.1%
    */
-  ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1, pierce: 0.5, remote: 0.5 },
+  ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1, pierce: 0.5, remote: 0.5, potion: 1 },
   FUSE_MS: 2500,
+  /** ふしぎな びんの状態が続く時間 */
+  CURSE_MS: 10_000,
+  /** 「ボムが すぐ ばくはつ」「ボムが ゆっくり ばくはつ」の間に置いたボムが、爆発するまでの時間 */
+  QUICK_FUSE_MS: 1_200,
+  SLOW_FUSE_MS: 5_000,
+  /** 「あしが おそい」「あしが はやい」の間の、1マス進む時間（くつやスピードダウンに関係なく、この速さ） */
+  SLOW_FEET_MOVE_MS: 400,
+  FAST_FEET_MOVE_MS: 130,
   /** やられた人が、1ラウンドに投げ込めるボムの数 */
   THROW_BOMBS: 3,
   /** キックしたボムが1マス滑る時間 */
