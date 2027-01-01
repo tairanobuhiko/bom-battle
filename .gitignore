@@ -6,3 +6,5 @@ public/app.js
 public/sounds/*
 !public/sounds/README.md
 .DS_Store
+# 自分向けのメモ。GitHub に上げない
+docs/private/
