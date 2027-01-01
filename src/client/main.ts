@@ -15,12 +15,33 @@ import { confettiDone, confettiFor, drawConfetti, type Piece } from "./confetti"
 import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
 import { championText, curseText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
 import { curseHint } from "./curse";
+import { startAnalytics, type AnalyticsEnv } from "./analytics";
 import { canTapToThrow, throwHint, tileAt } from "./throw";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
 type State = Extract<ServerMessage, { t: "state" }>;
 
 const NAME_KEY = "bom-battle:name";
+
+/** GA の測定 ID。ビルドのときに入れる（scripts/app.mjs）。空なら GA を使わない */
+declare const __GA_ID__: string;
+
+/** GA の命令を積む場所（window.dataLayer）と、gtag.js を読み込む方法 */
+function browserAnalyticsEnv(): AnalyticsEnv {
+  const w = window as Window & { dataLayer?: unknown[] };
+  w.dataLayer = w.dataLayer || [];
+  return {
+    href: location.href,
+    dataLayer: w.dataLayer,
+    addScript: (src) => {
+      const s = document.createElement("script");
+      s.async = true;
+      s.src = src;
+      document.head.append(s);
+    },
+  };
+}
+const track = startAnalytics(__GA_ID__, browserAnalyticsEnv());
 
 /** 画面の状態。Task 9 の描画と操作もここを読む */
 export const app = {
@@ -199,7 +220,10 @@ function onMessage(m: ServerMessage): void {
         for (const s of joinSounds(prevConnected, connected)) sound.se(s);
         prevConnected = connected;
       }
-      renderLobby(m, app.selfId, () => app.conn?.send({ t: "start" }));
+      renderLobby(m, app.selfId, () => {
+        app.conn?.send({ t: "start" });
+        track("match_start");
+      });
       // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときなど）、ロビーへ
       if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {
         controls?.reset();
@@ -240,6 +264,8 @@ function onMessage(m: ServerMessage): void {
       void keepAwake(false);
       renderMatchResult(championText(names()[m.championId] ?? ""), members(), m.scores);
       startConfetti(m.championId, m.scores);
+      // 1試合に1回だけ数えるため、ホストのスマホからだけ送る
+      if (app.lobby?.hostId === app.selfId) track("match_end");
       return;
     case "error":
       if (m.reason === "full") toTop(TEXT.full);
@@ -256,6 +282,7 @@ async function onGo(): Promise<void> {
     // 無料枠を使い切った日はここで失敗する
     if (!res?.ok) return showMessage(TEXT.offline);
     const { code: newCode } = (await res.json()) as { code: string };
+    track("room_create");
     return connect(newCode, true, name);
   }
   if (!/^\d{4}$/.test(code)) return showMessage(TEXT.notFound);

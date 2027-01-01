@@ -4,7 +4,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
-    "build:client": "node scripts/sound-list.mjs && esbuild src/client/main.ts --bundle --format=esm --target=es2022 --outfile=public/app.js && node scripts/pwa.mjs",
+    "build:client": "node scripts/sound-list.mjs && node scripts/app.mjs && node scripts/pwa.mjs",
     "dev": "npm run build:client && wrangler dev --ip 0.0.0.0",
     "deploy": "npm run build:client && wrangler deploy",
     "predeploy": "node scripts/check-account.mjs"

@@ -6,7 +6,7 @@ import pkg from "../../package.json";
 describe("Service Worker を作って配るしくみ", () => {
   it("build:client は、app.js を作ったあとに Service Worker と版の名前を作る（版の名前に app.js の中身を入れるため）", () => {
     const build = pkg.scripts["build:client"];
-    expect(build.indexOf("node scripts/pwa.mjs")).toBeGreaterThan(build.indexOf("--outfile=public/app.js"));
+    expect(build.indexOf("node scripts/pwa.mjs")).toBeGreaterThan(build.indexOf("node scripts/app.mjs"));
   });
 
   it("作った Service Worker と版の名前は、GitHub に上げない（公開のたびに作る）", () => {

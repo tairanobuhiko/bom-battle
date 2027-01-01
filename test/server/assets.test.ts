@@ -114,3 +114,15 @@ describe("PWA（アプリとしてインストールする）", () => {
     expect(top).toMatch(/<p id="install-howto"[^>]*data-text="installIos"[^>]*hidden/);
   });
 });
+
+describe("このゲームについて（GA を使うことの説明）", () => {
+  it("/about で開け、GA を使うこと、Cookie、集めるもの、送らないもの、止め方を書いている", async () => {
+    const res = await SELF.fetch("https://bom.test/about");
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    for (const words of ["Google アナリティクス", "Cookie", "送りません", "なまえ", "へやの ばんごう"]) expect(text).toContain(words);
+    expect(text).toContain("https://policies.google.com/technologies/partner-sites");
+    expect(text).toContain("https://tools.google.com/dlpage/gaoptout");
+    expect(text).toMatch(/href="\/"/);
+  });
+});

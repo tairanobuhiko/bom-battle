@@ -41,8 +41,11 @@ jobs:
           cache: npm
       - name: 部品を入れる
         run: npm ci
+      # GA の測定 ID は、公開するときだけ secret から入れる（PR のテストのビルドには入れない）
       - name: ビルド
         run: npm run build:client
+        env:
+          GA_MEASUREMENT_ID: ${{ secrets.GA_MEASUREMENT_ID }}
       # npm run deploy は、wrangler.jsonc に account_id がないと止まる（手元で、ほかのアカウントに公開しないため）。
       # ここでは account_id を secret から渡すので、wrangler deploy を直接動かす
       - name: 公開
