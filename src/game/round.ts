@@ -1,5 +1,5 @@
 import { CONFIG } from "../shared/config";
-import { moveBombs, placeBombs, updateBombs } from "./bombs";
+import { detonateBombs, moveBombs, placeBombs, releaseRemoteBombs, updateBombs } from "./bombs";
 import { currentTile, stepMovement } from "./movement";
 import { closeDueRings, warningRing } from "./rings";
 import type { PlayerInput, RoundState } from "./types";
@@ -20,6 +20,15 @@ function pickupItems(s: RoundState): void {
     if (kind === "speed") p.speedLevel = Math.min(p.speedLevel + 1, CONFIG.MAX_SPEED_LEVEL);
     if (kind === "fullFire") p.fire = CONFIG.MAX_FIRE;
     if (kind === "speedDown") p.speedLevel = Math.max(p.speedLevel - 1, CONFIG.MIN_SPEED_LEVEL);
+    // 貫通とリモコンは、どちらか1つだけ持てる。あとで取ったほうに入れ替わる
+    if (kind === "pierce") {
+      p.pierce = true;
+      p.remote = false;
+    }
+    if (kind === "remote") {
+      p.remote = true;
+      p.pierce = false;
+    }
     if (kind === "wallPass") p.wallPass = true;
     if (kind === "kick") p.kick = true;
     if (kind === "punch") p.punch = true;
@@ -31,7 +40,10 @@ function knockOut(s: RoundState): void {
     if (!p.alive) continue;
     const { x, y } = currentTile(p);
     const onBlast = s.blasts.some((b) => b.x === x && b.y === y);
-    if (onBlast || s.tiles[y * s.width + x] === "wall") p.alive = false;
+    if (onBlast || s.tiles[y * s.width + x] === "wall") {
+      p.alive = false;
+      releaseRemoteBombs(s, p.id);
+    }
   }
 }
 
@@ -46,6 +58,7 @@ function decide(s: RoundState): void {
 export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>): void {
   if (s.result) return;
   placeBombs(s, inputs);
+  detonateBombs(s, inputs);
   stepMovement(s, inputs);
   moveBombs(s);
   pickupItems(s);

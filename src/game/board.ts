@@ -75,6 +75,8 @@ export function createRound(playerIds: string[], rng: () => number): RoundState 
     wallPass: false,
     kick: false,
     punch: false,
+    pierce: false,
+    remote: false,
     facing: "down",
     pickups: 0,
   }));

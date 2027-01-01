@@ -90,6 +90,20 @@ export function drawRound(ctx: CanvasRenderingContext2D, round: PublicRound, o: 
     ctx.beginPath();
     ctx.arc(cx - t * 0.12, cy - t * 0.12, t * 0.08, 0, Math.PI * 2);
     ctx.fill();
+    // リモコンボムは、アンテナと、点滅する緑の光をつける（時間では爆発しないことが分かるように）
+    if (b.remote) {
+      ctx.strokeStyle = COLOR.bomb;
+      ctx.lineWidth = t * 0.06;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx + t * 0.14, cy - t * 0.26);
+      ctx.lineTo(cx + t * 0.24, cy - t * 0.46);
+      ctx.stroke();
+      ctx.fillStyle = Math.floor(o.nowMs / 300) % 2 === 0 ? "#06d6a0" : "#1b4332";
+      ctx.beginPath();
+      ctx.arc(cx + t * 0.24, cy - t * 0.46, t * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   for (const b of round.blasts) {

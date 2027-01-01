@@ -9,6 +9,9 @@ export function attachControls(opts: {
   marker: HTMLElement;
   onDir: (d: Dir | null) => void;
   onBomb: () => void;
+  /** リモコンボムを爆発させるボタン。なぞる場所の外にあるので、押しても歩いたりボムを置いたりしない */
+  detonate: HTMLElement;
+  onDetonate: () => void;
 }): { detach(): void; reset(): void } {
   let last: Dir | null = null;
   // 向きが変わったときだけ送る（無料枠のリクエストを減らすため）
@@ -63,7 +66,15 @@ export function attachControls(opts: {
     } else if (e.key === " " && !e.repeat) {
       e.preventDefault();
       opts.onBomb();
+    } else if (e.key === "Enter" && !e.repeat && !opts.detonate.hidden) {
+      // ボタンが出ているときだけ（ほかの画面の Enter は今までどおり）
+      e.preventDefault();
+      opts.onDetonate();
     }
+  };
+  const onDetonateDown = (e: PointerEvent) => {
+    e.preventDefault();
+    opts.onDetonate();
   };
   const onKeyUp = (e: KeyboardEvent) => {
     const d = KEY_DIR[e.key];
@@ -77,6 +88,7 @@ export function attachControls(opts: {
     [opts.pad, "pointermove", onPadMove as EventListener],
     [opts.pad, "pointerup", onPadUp as EventListener],
     [opts.pad, "pointercancel", onPadCancel as EventListener],
+    [opts.detonate, "pointerdown", onDetonateDown as EventListener],
     [window, "keydown", onKeyDown as EventListener],
     [window, "keyup", onKeyUp as EventListener],
   ];

@@ -131,11 +131,21 @@ describe("部屋サーバーと Worker の入口", () => {
     await a.next(isState());
     a.send({ t: "input", dir: "down" });
     await sleep(100);
-    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: "down", bomb: false }));
+    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: "down", bomb: false, detonate: false }));
     const a2 = await openSocket("1013");
     expect(await join(a2, "ta")).toBe(aid);
     await sleep(50);
-    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: null, bomb: false }));
+    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: null, bomb: false, detonate: false }));
+  });
+
+  it("試合中の爆発の操作（detonate）は受け付け、使ったあとは消える", async () => {
+    const { a, aid } = await twoPlayers("1014");
+    a.send({ t: "start" });
+    await a.next(isState());
+    a.send({ t: "detonate" });
+    await sleep(150);
+    expect(a.messages.some((m) => m.t === "error")).toBe(false);
+    await runInDurableObject(roomStub("1014"), (room: Room) => expect(room.inputOf(aid)?.detonate).toBe(false));
   });
 
   it("読めないメッセージには bad_message を返し、接続は続く", async () => {

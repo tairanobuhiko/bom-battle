@@ -1,5 +1,6 @@
 import type { LobbyMember, ServerMessage } from "../shared/protocol";
 import { CONFIG } from "../shared/config";
+import { hasRemoteBombs } from "../game/bombs";
 import type { PublicRound } from "../game/round";
 import { createAudio } from "./audio";
 import { attachControls } from "./controls";
@@ -64,6 +65,7 @@ function frame(now: number): void {
     drawRound(ctx, st.round, { selfId: app.selfId, tilePx, nowMs: now, sinceMs: now - app.lastStateAt, colors });
     const me = st.round.players.find((p) => p.id === app.selfId);
     $("outmsg").hidden = !me || me.alive || st.phase !== "playing";
+    $("detonate").hidden = !me?.alive || st.phase !== "playing" || !hasRemoteBombs(st.round.bombs, me.id);
   }
   sound.bgm(bgmFor(currentScreen(), app.lastState?.phase ?? null, app.lastState?.round.elapsedMs ?? 0));
   requestAnimationFrame(frame);
@@ -229,6 +231,8 @@ function init(): void {
     marker: $("pad-marker"),
     onDir: (dir) => app.conn?.send({ t: "input", dir }),
     onBomb: () => app.conn?.send({ t: "bomb" }),
+    detonate: $("detonate"),
+    onDetonate: () => app.conn?.send({ t: "detonate" }),
   });
   window.addEventListener("resize", resizeBoard);
 

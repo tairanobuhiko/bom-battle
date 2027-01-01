@@ -26,7 +26,7 @@ describe("盤面の生成", () => {
     expect(s.players.map((p) => [p.id, p.slot, p.x, p.y])).toEqual([
       ["a", 0, 1, 1], ["b", 1, 13, 1], ["c", 2, 1, 11], ["d", 3, 13, 11],
     ]);
-    expect(s.players[0]).toMatchObject({ alive: true, move: null, maxBombs: 1, fire: 2, speedLevel: 0, wallPass: false, kick: false, punch: false, facing: "down", pickups: 0 });
+    expect(s.players[0]).toMatchObject({ alive: true, move: null, maxBombs: 1, fire: 2, speedLevel: 0, wallPass: false, kick: false, punch: false, pierce: false, remote: false, facing: "down", pickups: 0 });
   });
 
   it("2人でも四すみ全部のスタート位置と隣の2マスは空いている", () => {
@@ -43,18 +43,24 @@ describe("盤面の生成", () => {
     expect(s.items).toEqual([]);
   });
 
-  it("アイテムの種類は重みで選ぶ。最初からある3つは重み3、あとから足したものは重み1", () => {
-    const middles = [1.5, 4.5, 7.5, 9.5, 10.5, 11.5, 12.5, 13.5].map((v) => v / 14);
-    expect(middles.map(pickItemKind)).toEqual(["bomb", "fire", "speed", "fullFire", "speedDown", "wallPass", "kick", "punch"]);
-    expect(CONFIG.ITEM_WEIGHTS).toEqual({ bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1 });
+  it("アイテムの種類は重みで選ぶ。最初からある3つは重み3、あとから足したものは重み1、貫通とリモコンは重み0.5", () => {
+    const middles = [1.5, 4.5, 7.5, 9.5, 10.5, 11.5, 12.5, 13.5, 14.25, 14.75].map((v) => v / 15);
+    expect(middles.map(pickItemKind)).toEqual([
+      "bomb", "fire", "speed", "fullFire", "speedDown", "wallPass", "kick", "punch", "pierce", "remote",
+    ]);
+    expect(CONFIG.ITEM_WEIGHTS).toEqual({
+      bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1, pierce: 0.5, remote: 0.5,
+    });
   });
 
-  it("盤面には8種類のアイテムが隠れる", () => {
+  it("盤面には10種類のアイテムが隠れる", () => {
     const kinds = new Set<string>();
     for (let seed = 1; seed <= 20; seed++) {
       for (const k of Object.values(createRound(["a", "b"], mulberry32(seed)).hiddenItems)) kinds.add(k);
     }
-    expect([...kinds].sort()).toEqual(["bomb", "fire", "fullFire", "kick", "punch", "speed", "speedDown", "wallPass"]);
+    expect([...kinds].sort()).toEqual([
+      "bomb", "fire", "fullFire", "kick", "pierce", "punch", "remote", "speed", "speedDown", "wallPass",
+    ]);
   });
 
   it("同じ種の乱数なら同じ盤面になる", () => {
