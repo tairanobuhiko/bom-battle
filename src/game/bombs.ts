@@ -43,6 +43,30 @@ export function detonateBombs(s: RoundState, inputs: Record<string, PlayerInput>
   }
 }
 
+/** やられた人が投げ込んだボムが、盤面にあるか（あるうちは、次を投げ込めない） */
+export function hasThrownBomb(bombs: Bomb[], playerId: string): boolean {
+  return bombs.some((b) => b.ownerId === playerId && b.thrown);
+}
+
+/**
+ * やられた人が、選んだマスにボムを投げ込む。投げ込めるのは、床でボムのないマス（キャラのいるマスにも投げられる）。
+ * それ以外のマスを選んだときは、投げたことにしない。投げ込んだボムが爆発するまでは、次を投げ込めない。
+ * 火力は始めの火力。画面では、やられた場所から飛んでくる（パンチと同じ描き方）
+ */
+export function throwBombs(s: RoundState, inputs: Record<string, PlayerInput>): void {
+  for (const p of s.players) {
+    const at = inputs[p.id]?.throwAt;
+    if (p.alive || !at || hasThrownBomb(s.bombs, p.id)) continue;
+    const { x, y } = at;
+    if (x < 0 || y < 0 || x >= s.width || y >= s.height) continue;
+    if (s.tiles[idxOf(s, x, y)] !== "floor" || s.bombs.some((b) => b.x === x && b.y === y)) continue;
+    s.bombs.push({
+      x, y, ownerId: p.id, fuseMs: CONFIG.FUSE_MS, fire: CONFIG.START_FIRE, thrown: true,
+      flight: { fromX: p.x, fromY: p.y, toX: x, toY: y, progressMs: 0 },
+    });
+  }
+}
+
 /** 置いた人がやられたら、残ったリモコンボムは普通のボムに戻り、その時から FUSE_MS で爆発する */
 export function releaseRemoteBombs(s: RoundState, ownerId: string): void {
   for (const b of s.bombs) {

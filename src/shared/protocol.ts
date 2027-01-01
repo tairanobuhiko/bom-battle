@@ -9,6 +9,8 @@ export type ClientMessage =
   | { t: "bomb" }
   /** リモコンボムを爆発させる */
   | { t: "detonate" }
+  /** やられた人が、ボムを投げ込むマス */
+  | { t: "throw"; x: number; y: number }
   | { t: "start" };
 
 export interface LobbyMember {

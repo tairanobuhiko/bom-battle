@@ -1,5 +1,5 @@
 import { CONFIG } from "../shared/config";
-import { detonateBombs, moveBombs, placeBombs, releaseRemoteBombs, updateBombs } from "./bombs";
+import { detonateBombs, moveBombs, placeBombs, releaseRemoteBombs, throwBombs, updateBombs } from "./bombs";
 import { currentTile, stepMovement } from "./movement";
 import { closeDueRings, warningRing } from "./rings";
 import type { PlayerInput, RoundState } from "./types";
@@ -58,6 +58,7 @@ function decide(s: RoundState): void {
 export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>): void {
   if (s.result) return;
   placeBombs(s, inputs);
+  throwBombs(s, inputs);
   detonateBombs(s, inputs);
   stepMovement(s, inputs);
   moveBombs(s);

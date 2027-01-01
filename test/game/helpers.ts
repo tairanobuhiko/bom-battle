@@ -33,4 +33,4 @@ function makePlayer(id: string, slot: number, x: number, y: number): Player {
   return { id, slot, x, y, move: null, alive: true, maxBombs: CONFIG.START_BOMBS, fire: CONFIG.START_FIRE, speedLevel: 0, wallPass: false, kick: false, punch: false, pierce: false, remote: false, facing: "down", pickups: 0 };
 }
 
-export const input = (dir: Dir | null, bomb = false, detonate = false): PlayerInput => ({ dir, bomb, detonate });
+export const input = (dir: Dir | null, bomb = false, detonate = false): PlayerInput => ({ dir, bomb, detonate, throwAt: null });

@@ -14,6 +14,8 @@ export const TEXT = {
   portrait: "たてむきに してね",
   self: "じぶん",
   out: "やられた！",
+  throwReady: "うえの マスを タップして ボムを なげよう",
+  throwWait: "ボムが ばくはつしたら また なげられるよ",
   draw: "ひきわけ",
   wall: "かべが せまる！",
   offline: "いまは つながりません。あとで ためしてね",

@@ -12,6 +12,7 @@ import {
 } from "./screens";
 import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
 import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT } from "./text";
+import { throwHint, tileAt } from "./throw";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
 type State = Extract<ServerMessage, { t: "state" }>;
@@ -66,6 +67,11 @@ function frame(now: number): void {
     const me = st.round.players.find((p) => p.id === app.selfId);
     $("outmsg").hidden = !me || me.alive || st.phase !== "playing";
     $("detonate").hidden = !me?.alive || st.phase !== "playing" || !hasRemoteBombs(st.round.bombs, me.id);
+    const hint = throwHint(st.round, app.selfId, st.phase);
+    const throwMsg = $("throwmsg");
+    throwMsg.hidden = hint === null;
+    const hintText = hint === "wait" ? TEXT.throwWait : TEXT.throwReady;
+    if (hint && throwMsg.textContent !== hintText) throwMsg.textContent = hintText;
   }
   sound.bgm(bgmFor(currentScreen(), app.lastState?.phase ?? null, app.lastState?.round.elapsedMs ?? 0));
   requestAnimationFrame(frame);
@@ -233,6 +239,15 @@ function init(): void {
     onBomb: () => app.conn?.send({ t: "bomb" }),
     detonate: $("detonate"),
     onDetonate: () => app.conn?.send({ t: "detonate" }),
+  });
+  // やられた人は、盤面のマスをタップ（PC はクリック）して、ボムを投げ込む
+  board.addEventListener("pointerdown", (e) => {
+    const st = app.lastState;
+    if (!st || throwHint(st.round, app.selfId, st.phase) !== "ready") return;
+    const at = tileAt(e.clientX, e.clientY, board.getBoundingClientRect());
+    if (!at) return;
+    e.preventDefault();
+    app.conn?.send({ t: "throw", x: at.x, y: at.y });
   });
   window.addEventListener("resize", resizeBoard);
 

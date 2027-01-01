@@ -1,6 +1,7 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Room } from "../../src/server/room";
+import { CONFIG } from "../../src/shared/config";
 import type { ServerMessage } from "../../src/shared/protocol";
 import { closeAll, join, openSocket, sleep } from "./helpers";
 
@@ -131,11 +132,11 @@ describe("部屋サーバーと Worker の入口", () => {
     await a.next(isState());
     a.send({ t: "input", dir: "down" });
     await sleep(100);
-    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: "down", bomb: false, detonate: false }));
+    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: "down", bomb: false, detonate: false, throwAt: null }));
     const a2 = await openSocket("1013");
     expect(await join(a2, "ta")).toBe(aid);
     await sleep(50);
-    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: null, bomb: false, detonate: false }));
+    await runInDurableObject(roomStub("1013"), (room: Room) => expect(room.inputOf(aid)).toEqual({ dir: null, bomb: false, detonate: false, throwAt: null }));
   });
 
   it("試合中の爆発の操作（detonate）は受け付け、使ったあとは消える", async () => {
@@ -146,6 +147,32 @@ describe("部屋サーバーと Worker の入口", () => {
     await sleep(150);
     expect(a.messages.some((m) => m.t === "error")).toBe(false);
     await runInDurableObject(roomStub("1014"), (room: Room) => expect(room.inputOf(aid)?.detonate).toBe(false));
+  });
+
+  it("試合中の投げ込み（throw）は受け付け、使ったあとは消える", async () => {
+    const { a, aid } = await twoPlayers("1015");
+    a.send({ t: "start" });
+    await a.next(isState());
+    a.send({ t: "throw", x: 1, y: 1 });
+    await sleep(150);
+    expect(a.messages.some((m) => m.t === "error")).toBe(false);
+    await runInDurableObject(roomStub("1015"), (room: Room) => expect(room.inputOf(aid)?.throwAt).toBeNull());
+  });
+
+  it("盤の外のマスや、整数でない場所への投げ込みには bad_message を返す", async () => {
+    const a = await openSocket("1016", { create: true });
+    const bad = [
+      { t: "throw", x: CONFIG.BOARD_W, y: 0 },
+      { t: "throw", x: 0, y: CONFIG.BOARD_H },
+      { t: "throw", x: -1, y: 0 },
+      { t: "throw", x: 1.5, y: 2 },
+      { t: "throw", x: "1", y: 2 },
+      { t: "throw", x: 1 },
+    ];
+    for (const m of bad) {
+      a.send(m as never);
+      expect(await a.next((x) => x.t === "error"), JSON.stringify(m)).toEqual({ t: "error", reason: "bad_message" });
+    }
   });
 
   it("読めないメッセージには bad_message を返し、接続は続く", async () => {
