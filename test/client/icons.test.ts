@@ -1,39 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { drawItemIcon, type Pen } from "../../src/client/icons";
-
-type Call = { name: string; args: unknown[] };
-const round1 = (v: unknown) => (typeof v === "number" ? Math.round(v * 10) / 10 : v);
-
-/** 呼ばれたメソッドと引数を記録するペン */
-function record(draw: (p: Pen) => void): Call[] {
-  const calls: Call[] = [];
-  const store: Record<string, unknown> = {};
-  const pen = new Proxy(store, {
-    get: (t, k) =>
-      typeof k === "string" && k in t ? t[k] : (...args: unknown[]) => void calls.push({ name: String(k), args: args.map(round1) }),
-    set: (t, k, v) => {
-      t[String(k)] = v;
-      calls.push({ name: `${String(k)}=`, args: [v] });
-      return true;
-    },
-  });
-  draw(pen as unknown as Pen);
-  return calls;
-}
-
-/** 描いた座標（arc は中心と半径） */
-function points(calls: Call[]): number[][] {
-  const out: number[][] = [];
-  for (const { name, args } of calls) {
-    const a = args as number[];
-    if (name === "moveTo" || name === "lineTo") out.push([a[0], a[1]]);
-    if (name === "arcTo") out.push([a[0], a[1]], [a[2], a[3]]);
-    if (name === "quadraticCurveTo") out.push([a[0], a[1]], [a[2], a[3]]);
-    if (name === "fillRect") out.push([a[0], a[1]], [a[0] + a[2], a[1] + a[3]]);
-    if (name === "arc") out.push([a[0], a[1], a[2]]);
-  }
-  return out;
-}
+import { drawBombBody, drawItemIcon, SPIKE } from "../../src/client/icons";
+import { points, record, spikeTips } from "./pen";
 
 const KINDS = ["bomb", "fire", "speed", "fullFire", "speedDown", "wallPass", "kick", "punch", "pierce", "remote"] as const;
 
@@ -56,5 +23,20 @@ describe("アイテムの絵", () => {
         expect(y + r).toBeLessThanOrEqual(64);
       }
     }
+  });
+
+  it("ボムの丸: トゲなしは丸だけ。トゲありは、まわりに8本のトゲがつき、先は半径（r）の1.3倍まで", () => {
+    const plain = record((p) => drawBombBody(p, 50, 50, 10, "#000", false));
+    expect(plain.filter((c) => c.name === "moveTo" || c.name === "lineTo")).toEqual([]);
+    const spiky = record((p) => drawBombBody(p, 50, 50, 10, "#000", true));
+    expect(spikeTips(spiky)).toBe(8);
+    const far = Math.max(...points(spiky).map(([x, y, r = 0]) => Math.hypot(x - 50, y - 50) + r));
+    expect(far).toBeGreaterThan(12.5);
+    expect(far).toBeLessThanOrEqual(13.1);
+    expect(SPIKE.TIP).toBe(1.3);
+  });
+
+  it("貫通ボムのアイテムの絵は、トゲトゲのボム", () => {
+    expect(spikeTips(record((p) => drawItemIcon(p, 0, 0, 32, "pierce")))).toBe(8);
   });
 });

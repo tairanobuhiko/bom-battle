@@ -43,6 +43,32 @@ export function roundRect(pen: Pen, x: number, y: number, w: number, h: number, 
   pen.closePath();
 }
 
+/** トゲトゲのボム（貫通ボム）の形。どれも、ふつうのボムの丸の半径 r に対する割合。HALF_ANGLE はトゲの根元の半分の角度 */
+export const SPIKE = { COUNT: 8, BODY: 0.82, TIP: 1.3, BASE: 0.72, HALF_ANGLE: 0.24 };
+
+/**
+ * ボムの丸を (cx, cy) に描く。r は、ふつうのボムの丸の半径。
+ * spiky なら、丸を少し小さくして、まわりに同じ色のトゲを8本つける（貫通ボム）。トゲの先は r の SPIKE.TIP 倍まで
+ */
+export function drawBombBody(pen: Pen, cx: number, cy: number, r: number, color: string, spiky: boolean): void {
+  pen.fillStyle = color;
+  if (spiky) {
+    const at = (angle: number, k: number): [number, number] => [cx + Math.cos(angle) * r * k, cy + Math.sin(angle) * r * k];
+    pen.beginPath();
+    for (let i = 0; i < SPIKE.COUNT; i++) {
+      const a = (i / SPIKE.COUNT) * Math.PI * 2;
+      pen.moveTo(...at(a - SPIKE.HALF_ANGLE, SPIKE.BASE));
+      pen.lineTo(...at(a, SPIKE.TIP));
+      pen.lineTo(...at(a + SPIKE.HALF_ANGLE, SPIKE.BASE));
+      pen.closePath();
+    }
+    pen.fill();
+  }
+  pen.beginPath();
+  pen.arc(cx, cy, spiky ? r * SPIKE.BODY : r, 0, Math.PI * 2);
+  pen.fill();
+}
+
 /** 色つきの角丸の四角と、アイテムの種類の絵を描く。(px, py) はマスの左上、t はマスの大きさ */
 export function drawItemIcon(pen: Pen, px: number, py: number, t: number, kind: ItemKind): void {
   pen.fillStyle = ITEM_BG[kind];
@@ -327,44 +353,25 @@ function drawGlove(pen: Pen, X: At, Y: At, t: number): void {
   }
 }
 
-/** 貫通ボム: れんがのブロックを、黄色い矢印が突き抜ける */
+/** 貫通ボム: トゲトゲのボム（置いた貫通ボムと同じ形） */
 function drawPierce(pen: Pen, X: At, Y: At, t: number): void {
-  // れんがのブロック
-  pen.fillStyle = "#e9c46a";
-  pen.fillRect(X(0.34), Y(0.26), t * 0.32, t * 0.48);
-  pen.strokeStyle = "#6f4518";
-  pen.lineWidth = t * 0.03;
+  // 導火線と火花（ボムが増える絵と同じ）
+  pen.strokeStyle = "#f1e3c8";
+  pen.lineWidth = t * 0.045;
+  pen.lineCap = "round";
   pen.beginPath();
-  for (const y of [0.42, 0.58]) {
-    pen.moveTo(X(0.34), Y(y));
-    pen.lineTo(X(0.66), Y(y));
-  }
-  pen.moveTo(X(0.5), Y(0.26));
-  pen.lineTo(X(0.5), Y(0.42));
-  pen.moveTo(X(0.5), Y(0.58));
-  pen.lineTo(X(0.5), Y(0.74));
+  pen.moveTo(X(0.56), Y(0.36));
+  pen.quadraticCurveTo(X(0.64), Y(0.26), X(0.7), Y(0.2));
   pen.stroke();
-  // 突き抜ける矢印（縁どりで、ブロックの上でも見えるように）
-  for (const [color, w] of [["#1b1d2b", 0.13], ["#ffd166", 0.07]] as const) {
-    pen.strokeStyle = color;
-    pen.lineWidth = t * w;
-    pen.lineCap = "round";
-    pen.beginPath();
-    pen.moveTo(X(0.16), Y(0.5));
-    pen.lineTo(X(0.72), Y(0.5));
-    pen.stroke();
-  }
   pen.fillStyle = "#ffd166";
-  pen.strokeStyle = "#1b1d2b";
-  pen.lineWidth = t * 0.03;
-  pen.lineJoin = "round";
   pen.beginPath();
-  pen.moveTo(X(0.88), Y(0.5));
-  pen.lineTo(X(0.7), Y(0.36));
-  pen.lineTo(X(0.7), Y(0.64));
-  pen.closePath();
+  pen.arc(X(0.71), Y(0.19), t * 0.05, 0, Math.PI * 2);
   pen.fill();
-  pen.stroke();
+  drawBombBody(pen, X(0.46), Y(0.56), t * 0.26, "#1b1d2b", true);
+  pen.fillStyle = "rgba(255, 255, 255, 0.7)";
+  pen.beginPath();
+  pen.arc(X(0.4), Y(0.5), t * 0.045, 0, Math.PI * 2);
+  pen.fill();
 }
 
 /** リモコンボム: アンテナのついた黒いリモコンと、赤いボタン */
