@@ -41,6 +41,7 @@ export interface AudioCtxLike {
   state: string;
   destination: AudioNodeLike;
   resume(): Promise<void>;
+  suspend(): Promise<void>;
   createOscillator(): OscillatorLike;
   createGain(): GainLike;
   createBuffer(channels: number, length: number, sampleRate: number): BufferLike;
@@ -61,6 +62,8 @@ export interface AudioDeps {
 export interface Sound {
   /** 画面に触ったときに呼ぶ。ブラウザは、画面に触るまで音を出さない */
   unlock(): void;
+  /** 画面が見えなくなったときに呼ぶ。音を止める（次の unlock でまた鳴る） */
+  suspend(): void;
   se(name: Se): void;
   /** 流したい BGM。同じものを続けて頼んでも鳴らし直さない。null でやめる */
   bgm(name: Bgm | null): void;
@@ -108,6 +111,8 @@ export function browserAudioDeps(): AudioDeps {
 
 export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
   let ctx: AudioCtxLike | null = null;
+  /** 全体の音量。音を消すときは 0 にして、鳴っている途中の音もすぐ消す */
+  let master: GainLike | null = null;
   let bgmBus: GainLike | null = null;
   let seBus: GainLike | null = null;
   let noise: BufferLike | null = null;
@@ -277,13 +282,17 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
         } catch {
           return; // 音を出せないブラウザでは、何もしない
         }
-        const master = bus(ctx, VOLUME.master, ctx.destination);
+        master = bus(ctx, muted ? 0 : VOLUME.master, ctx.destination);
         bgmBus = bus(ctx, VOLUME.bgm, master);
         seBus = bus(ctx, VOLUME.se, master);
         void loadFiles();
       }
-      if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+      // suspended のほか、iPhone で電話やアラームが入ったあとは interrupted になる。どちらも戻す
+      if (ctx.state !== "running" && ctx.state !== "closed") void ctx.resume().catch(() => {});
       sync();
+    },
+    suspend() {
+      if (ctx && ctx.state === "running") void ctx.suspend().catch(() => {});
     },
     se(name) {
       if (!ctx || muted || !seBus) return;
@@ -319,6 +328,7 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
     setMuted(m) {
       muted = m;
       deps.storage.setItem(MUTED_KEY, m ? "1" : "0");
+      if (master) master.gain.value = m ? 0 : VOLUME.master;
       sync();
     },
   };

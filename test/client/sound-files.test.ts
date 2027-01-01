@@ -10,10 +10,12 @@ describe("差し替えの音のファイル", () => {
     expect(new Set(Object.values(SOUND_FILES)).size).toBe(13);
   });
 
-  it("置いたファイルのうち、決まった名前の mp3 だけを使い、ほかの mp3 は知らせる", () => {
-    expect(pickSoundFiles(["se-bomb.mp3", "bgm-Lobby.mp3", "README.md", "list.json", "my.mp3", "bgm-match.mp3"])).toEqual({
+  it("置いたファイルのうち、決まった名前の mp3 だけを使い、ほかのファイルは知らせる（README.md、list.json、. で始まるファイルは除く）", () => {
+    expect(
+      pickSoundFiles(["se-bomb.mp3", "bgm-Lobby.mp3", "README.md", "list.json", "my.mp3", "bgm-match.mp3", ".DS_Store", "se-bomb.m4a"]),
+    ).toEqual({
       use: ["bgm-match.mp3", "se-bomb.mp3"],
-      unknown: ["bgm-Lobby.mp3", "my.mp3"],
+      unknown: ["bgm-Lobby.mp3", "my.mp3", "se-bomb.m4a"],
     });
   });
 

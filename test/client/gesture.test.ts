@@ -55,6 +55,30 @@ describe("なぞって歩き、タップでボム", () => {
     expect(g.origin()).toBeNull();
   });
 
+  it("指を置いたまま（動かさずに）別の指で触ると、その指が新しい最初の指になる。前の指を離してもボムは置かない", () => {
+    g.down(1, 100, 100);
+    expect(g.down(2, 300, 300)).toEqual({});
+    expect(g.up(1)).toEqual({});
+    expect(g.up(2)).toEqual({ bomb: true });
+  });
+
+  it("手のひらを置いたまま、親指でなぞると歩く", () => {
+    g.down(1, 100, 100);
+    g.down(2, 300, 300);
+    expect(g.move(2, 300, 340)).toEqual({ dir: "down" });
+    expect(g.move(1, 160, 100)).toEqual({});
+  });
+
+  it("斜めになぞって指が揺れても、向きは細かく入れ替わらない", () => {
+    const h = createGesture({ deadZonePx: 12, followPx: 1000 });
+    h.down(1, 100, 100);
+    expect(h.move(1, 130, 126)).toEqual({ dir: "right" });
+    for (const [x, y] of [[128, 131], [131, 128], [127, 132], [132, 127], [129, 130]]) {
+      expect(h.move(1, x, y)).toEqual({});
+    }
+    expect(h.move(1, 120, 160)).toEqual({ dir: "down" });
+  });
+
   it("最初の指を離したあとに触れた指が、次の最初の指になる", () => {
     g.down(1, 100, 100);
     g.up(1);

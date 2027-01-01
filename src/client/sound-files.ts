@@ -20,11 +20,17 @@ export const SOUND_FILES: Record<SoundName, string> = {
   champion: "jingle-champion.mp3",
 };
 
-/** 置いたファイルを、使うもの（決まった名前）と、知らせるもの（それ以外の mp3）に分ける。mp3 でないものは無視する */
+/** このフォルダに置いてあって当然のファイル。知らせない */
+const EXPECTED = new Set(["README.md", "list.json"]);
+
+/**
+ * 置いたファイルを、使うもの（決まった名前の mp3）と、知らせるもの（それ以外）に分ける。
+ * README.md、list.json、. で始まるファイル（.DS_Store など）は知らせない
+ */
 export function pickSoundFiles(entries: string[]): { use: string[]; unknown: string[] } {
   const known = new Set(Object.values(SOUND_FILES));
   return {
     use: entries.filter((e) => known.has(e)).sort(),
-    unknown: entries.filter((e) => /\.mp3$/i.test(e) && !known.has(e)).sort(),
+    unknown: entries.filter((e) => !known.has(e) && !EXPECTED.has(e) && !e.startsWith(".")).sort(),
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bgmFor, joinSounds, stateSounds } from "../../src/client/sound-events";
+import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "../../src/client/sound-events";
 import { toPublicRound, type PublicRound } from "../../src/game/round";
 import { CONFIG } from "../../src/shared/config";
 import { fromAscii } from "../game/helpers";
@@ -94,6 +94,14 @@ describe("試合中に鳴らす音", () => {
       r.bombs.push(bomb("p1"));
     });
     expect(stateSounds(prev, next, "p1")).toEqual(["bomb", "explode", "out"]);
+  });
+});
+
+describe("ラウンドの結果の短い曲", () => {
+  it("勝ちとひきわけで曲を選び、優勝が決まったラウンドでは鳴らさない（優勝の曲と重ねない）", () => {
+    expect(jingleForRoundEnd({ kind: "win", winnerId: "p1" }, { p1: 1, p2: 0 })).toBe("win");
+    expect(jingleForRoundEnd({ kind: "draw" }, { p1: 2, p2: 2 })).toBe("draw");
+    expect(jingleForRoundEnd({ kind: "win", winnerId: "p1" }, { p1: CONFIG.MATCH_WINS, p2: 1 })).toBeNull();
   });
 });
 

@@ -9,7 +9,7 @@ import {
   currentScreen, fillTexts, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage, showNameScreen,
   showOverlay, showScreen,
 } from "./screens";
-import { bgmFor, joinSounds, stateSounds } from "./sound-events";
+import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
 import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT } from "./text";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -86,7 +86,12 @@ async function keepAwake(on: boolean): Promise<void> {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState !== "visible") return;
+  if (document.visibilityState !== "visible") {
+    // ほかのアプリに切り替えたり画面を消したりしたら、音を止める
+    sound.suspend();
+    return;
+  }
+  sound.unlock();
   // スマホを開き直すと、見た目はつながっていても切れていることがあるので、つなぎ直す
   app.conn?.reconnectNow();
   // 画面を消さない頼みも、もう一度する（裏に回ると外れるため）
@@ -162,7 +167,10 @@ function onMessage(m: ServerMessage): void {
     case "roundEnd":
       // ラウンドの結果が出たら、指を置いたままでも止める
       controls?.reset();
-      sound.jingle(m.result.kind === "win" ? "win" : "draw");
+      {
+        const jingle = jingleForRoundEnd(m.result, m.scores);
+        if (jingle) sound.jingle(jingle);
+      }
       showOverlay(roundResultText(m.result, names()));
       clearTimeout(overlayTimer);
       overlayTimer = setTimeout(() => showOverlay(null), CONFIG.ROUND_RESULT_MS);

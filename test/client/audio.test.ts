@@ -12,21 +12,39 @@ type Played = { tag: string | null; loop: boolean; rate: number };
 
 /** 作った音の部品（発振器とバッファ再生）を数える、にせの AudioContext。decodeAudioData は名前を読んで、bad の名前なら失敗する */
 function fakeCtx(bad: Set<string>) {
-  const made = { osc: 0, src: 0, contexts: 0 };
+  const made = { osc: 0, src: 0, contexts: 0, resumes: 0, suspends: 0 };
   const played: Played[] = [];
+  /** 作った音量の部品と、そのつなぎ先 */
+  const gains: { gain: { value: number }; to: unknown }[] = [];
   const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
-  const node = () => ({ connect() {} });
+  const node = () => ({
+    to: null as unknown,
+    connect(dest: unknown) {
+      this.to = dest;
+    },
+  });
   const ctx: AudioCtxLike = {
     currentTime: 0,
     sampleRate: 8000,
     state: "running",
     destination: node(),
-    resume: async () => {},
+    resume: async () => {
+      made.resumes++;
+      ctx.state = "running";
+    },
+    suspend: async () => {
+      made.suspends++;
+      ctx.state = "suspended";
+    },
     createOscillator: () => {
       made.osc++;
       return { ...node(), type: "square", frequency: param(), start() {}, stop() {} };
     },
-    createGain: () => ({ ...node(), gain: param() }),
+    createGain: () => {
+      const g = { ...node(), gain: param() };
+      gains.push(g);
+      return g;
+    },
     createBuffer: (_ch, len) => ({ getChannelData: () => new Float32Array(len) }),
     createBufferSource: () => {
       made.src++;
@@ -44,7 +62,7 @@ function fakeCtx(bad: Set<string>) {
       return { tag, getChannelData: () => new Float32Array(1) } as FakeBuffer;
     },
   };
-  return { ctx, made, played };
+  return { ctx, made, played, gains };
 }
 
 /** list は置いたファイルの一覧。missing は一覧にあるのに取れないファイル、bad は読めないファイル */
@@ -69,7 +87,9 @@ function setup(storage: KV = memKV(), files: { list?: string[]; missing?: string
   const runTimers = () => {
     for (const fn of timers.splice(0)) fn();
   };
-  return { audio, made: f.made, played: f.played, lists, parts, timers, runTimers, storage };
+  /** 全体の音量（スピーカーにつながっている部品） */
+  const master = () => f.gains.find((g) => g.to === f.ctx.destination);
+  return { audio, ctx: f.ctx, made: f.made, played: f.played, master, lists, parts, timers, runTimers, storage };
 }
 
 /** 読み込み（にせの fetch と decode）が終わるのを待つ */
@@ -128,6 +148,38 @@ describe("音を鳴らす仕組み", () => {
     s.audio.setMuted(true);
     s.runTimers();
     expect(s.parts()).toBe(before);
+  });
+
+  it("消すと、鳴っている途中の音もすぐ消える（全体の音量を0にする）。戻すと音量も戻る", () => {
+    const s = setup();
+    s.audio.unlock();
+    expect(s.master()!.gain.value).toBeGreaterThan(0);
+    s.audio.setMuted(true);
+    expect(s.master()!.gain.value).toBe(0);
+    s.audio.setMuted(false);
+    expect(s.master()!.gain.value).toBeGreaterThan(0);
+    const muted = setup();
+    muted.audio.setMuted(true);
+    muted.audio.unlock();
+    expect(muted.master()!.gain.value).toBe(0);
+  });
+
+  it("音の仕組みが中断（interrupted）されていたら、画面に触ったときに戻す", () => {
+    const s = setup();
+    s.audio.unlock();
+    s.ctx.state = "interrupted";
+    s.audio.unlock();
+    expect(s.made.resumes).toBe(1);
+  });
+
+  it("画面が見えなくなったら音を止め（suspend）、画面に触ると（unlock）また鳴らす", () => {
+    const s = setup();
+    s.audio.unlock();
+    s.audio.suspend();
+    expect(s.made.suspends).toBe(1);
+    expect(s.ctx.state).toBe("suspended");
+    s.audio.unlock();
+    expect(s.made.resumes).toBe(1);
   });
 
   it("同じ BGM を続けて頼んでも、鳴らし直さない", () => {

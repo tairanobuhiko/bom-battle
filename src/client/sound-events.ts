@@ -1,6 +1,7 @@
 // どの音を鳴らすかを、前の状態と新しい状態を比べて決める（DOM は使わない）
 import type { MatchState } from "../game/match";
 import type { PublicRound } from "../game/round";
+import type { RoundResult } from "../game/types";
 import { CONFIG } from "../shared/config";
 
 /** 効果音 */
@@ -42,6 +43,15 @@ export function stateSounds(prev: PublicRound | null, next: PublicRound, selfId:
   if (next.ringsClosed > prev.ringsClosed) out.add("wall");
 
   return ORDER.filter((s) => out.has(s));
+}
+
+/**
+ * ラウンドの結果の短い曲。優勝が決まったラウンドでは鳴らさない
+ * （サーバーは同じ瞬間に優勝も知らせるので、優勝の曲と重ならないように）
+ */
+export function jingleForRoundEnd(result: RoundResult, scores: Record<string, number>): Jingle | null {
+  if (result.kind === "draw") return "draw";
+  return (scores[result.winnerId] ?? 0) >= CONFIG.MATCH_WINS ? null : "win";
 }
 
 /** ロビーにつながっている人が増えたら鳴らす。最初の1回は鳴らさない */

@@ -9,6 +9,6 @@ mkdirSync(dir, { recursive: true });
 const { use, unknown } = pickSoundFiles(readdirSync(dir));
 writeFileSync(new URL("list.json", dir), `${JSON.stringify(use)}\n`);
 for (const f of unknown) {
-  console.warn(`このファイルは使われません: ${f}（README の「音を差し替える」の表の名前にしてください）`);
+  console.warn(`このファイルは使われません: ${f}（mp3 にして、README の「音を差し替える」の表の名前にしてください）`);
 }
 if (use.length > 0) console.log(`差し替えの音: ${use.join(", ")}`);
