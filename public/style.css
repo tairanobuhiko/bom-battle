@@ -25,6 +25,8 @@ input { user-select: text; -webkit-user-select: text; font-size: 24px; padding: 
 .title.logo img { display: block; width: min(86vw, 380px); height: auto; }
 #screen-top button.big { box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); }
 #btn-install { background: #ffffff; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+/* 「このゲームについて」（GA を使うことの説明）。画面のいちばん下に小さく出す。背景の絵に重なっても読めるように、薄い黒を敷く */
+.about-link { margin-top: auto; margin-bottom: 12px; padding: 4px 12px; border-radius: 10px; background: rgba(0, 0, 0, 0.5); color: #ffffff; font-size: 14px; }
 /* iPhone 用の手順。背景の絵のキャラに重なっても読めるように、薄い黒を敷く。字は空白のところでだけ折り返す */
 .install-howto { margin: 0; max-width: 300px; padding: 8px 14px; border-radius: 12px; background: rgba(0, 0, 0, 0.55); font-size: 16px; line-height: 1.5; text-align: center; word-break: keep-all; color: #ffffff; }
 button { font: inherit; border: none; border-radius: 16px; color: #1f2430; background: #ffd166; }

@@ -286,6 +286,67 @@ CI が一度動いたあとにします。一度も動いていないと、手�
   - この1行を使うのは、手元から `npm run deploy` をするときだけです。自動の公開が一度うまくいったら、消してかまいません。消すときは、ターミナルで `git restore wrangler.jsonc` を入力します
   - 消したあとで手元から公開したくなったら、手順4のとおりに書き直します
 
+## アクセス解析（Google アナリティクス）
+
+本番の画面には Google アナリティクス（GA）を入れられます。入れると、ページを開いた数と、「部屋を作った」「試合を始めた」「優勝が決まった」の回数を、GA の画面で見られます。プレイヤーの名前と部屋の番号は、GA に送りません。GA は無料です。
+
+GA を使うことは、ホーム画面のいちばん下の「このゲームについて」のページに書いてあります（GA の利用規約が、使うことを知らせるように求めているためです）。
+
+GA の測定 ID（`G-` で始まる）は、GitHub の secret に入れます。リポジトリには書きません。自動の公開のときだけ、画面に入ります。そのため、手元で試すときや、`npm run dev` で開いたときのアクセスは、GA に送られません。
+
+### 準備1: GA のアカウントとプロパティを作る
+
+1. ブラウザで https://analytics.google.com を開き、Google アカウントでログインします
+2. はじめてのときは「測定を開始」を押します。すでに GA を使っているときは、左下の「管理」（歯車の絵）を押し、「作成」→「アカウント」を押します
+3. アカウント名（例: `bom-battle`）を入れて、「次へ」を押します
+4. プロパティ名（例: `ボムバトル`）を入れ、レポートのタイムゾーンを「日本」、通貨を「日本円」にして、「次へ」を押します
+5. 業種と規模、使う目的を選んで「次へ」を押し、最後に「作成」を押して、利用規約に同意します
+
+### 準備2: ウェブのデータストリームを作り、測定 ID を調べる
+
+1. 「管理」を押し、「データの収集と修正」の下の「データ ストリーム」を押します（準備1のあとに、この画面が自動で出ることもあります）
+2. 「ストリームを追加」→「ウェブ」を押します
+3. 「メインのウェブサイトの URL」に、本番のアドレス（`https://` のあとの部分。例: `bom-battle.（あなたのサブドメイン）.workers.dev`）を入れ、「ストリーム名」に `ボムバトル` と入れます
+4. 「作成して続行」を押します
+5. 「ストリームの詳細」に出る「測定 ID」（`G-` で始まる）をコピーします。あとで見るときは、「管理」→「データ ストリーム」→ 作ったストリーム、の順に開きます
+
+### 準備3: 部屋の番号を GA に送らない設定にする
+
+部屋に入ると、アドレスが `/r/1234` のように変わります。GA は、アドレスが変わったことを自動で見つけて送るので、そのままだと部屋の番号が GA に届きます。画面の処理だけでは止められないので、GA の画面で止めます。
+
+1. 準備2の「ストリームの詳細」の画面で、「拡張計測機能」の右の歯車（設定）を押します
+2. 「ページビュー数」の「詳細設定を表示」を押します
+3. ブラウザの履歴のイベントでページの変更を数える設定（英語の画面では「Page changes based on browser history events」）のチェックを外し、「保存」を押します
+
+- ページを開いたときの数は、今までどおり数えられます。そのときに送るアドレスでは、部屋の番号を消して `/r/` にしています
+
+### 準備4: GitHub に測定 ID の secret を入れる
+
+1. ブラウザで https://github.com/tairanobuhiko/bom-battle を開き、「Settings」→「Secrets and variables」→「Actions」を押します
+2. 「Secrets」のタブで「New repository secret」を押します
+3. 「Name」に `GA_MEASUREMENT_ID` と入れ、「Secret」に準備2でコピーした測定 ID を貼って、「Add secret」を押します
+
+### 反映する
+
+次に main にマージすると、GA の入った画面が公開されます。すぐに入れたいときは、次のようにして、最後の自動の公開をやり直します。
+
+1. リポジトリの「Actions」を押し、左の「CI」を押します
+2. 一覧から、いちばん上の main の行を押します
+3. 右上の「Re-run jobs」→「Re-run all jobs」を押します
+
+### 届いているかを確かめる
+
+1. スマホで本番のアドレスを開きます
+2. GA の画面で、左のメニューの「レポート」→「リアルタイム」を押します
+3. 少し待つと、アクセスが1つ出ます。部屋を作ると、イベントの一覧に `room_create` が出ます
+
+### 気をつけること
+
+- 広告ブロッカーを使っているスマホでは、GA に届きません。ゲームはそのまま遊べます
+- 手元から `npm run deploy` で公開したときは、GA の入っていない画面になります。手元から GA を入れて公開したいときは、`GA_MEASUREMENT_ID=G-（測定 ID） npm run deploy` のように入力します
+- 測定 ID の形が違う（`G-` で始まらないなど）ときは、ビルドのときに注意が出て、GA の入っていない画面になります
+- GA をやめるときは、準備4の画面で `GA_MEASUREMENT_ID` を消し、次の自動の公開を待ちます
+
 ---
 
 ## 手元で試す
@@ -445,3 +506,10 @@ main にマージすると自動で公開され、そのときは差し替えの
 - Android の切り抜けるアイコン（Are my current icons ready?。大事なところは半径が横幅の40%の円に入れる）: https://web.dev/articles/maskable-icon
 - インストールのボタン（beforeinstallprompt。使えるブラウザは限られる）: https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeinstallprompt_event
 - iPhone でのインストール（Installation from browser UI）: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable
+- Google タグの入れ方（Add the Google tag to your website）: https://developers.google.com/tag-platform/gtagjs/install
+- 送るアドレスを変える、履歴の変更で数える設定を止める（Default behavior、Disable page changes based on browser history events）: https://developers.google.com/analytics/devguides/collection/ga4/views?client_type=gtag
+- GA のアカウント、プロパティ、データストリームの作り方（アナリティクスのアカウントを作成する、データ ストリームを追加する）: https://support.google.com/analytics/answer/9304153?hl=ja
+- 拡張計測機能（ページビューは止められず、履歴のイベントで送るかは詳細設定で決める）: https://support.google.com/analytics/answer/9216061?hl=ja
+- リアルタイムのレポート（レポートを表示する）: https://support.google.com/analytics/answer/9271392?hl=ja
+- GA の利用規約（2. Fees and Service. 無料、7. Privacy. 使うことを知らせる）: https://marketingplatform.google.com/about/analytics/terms/us/
+- 個人が無料で広告なしで運営するサービスは、電気通信事業を「営む」ことに当たらない（電気通信事業参入マニュアル［追補版］）: https://www.soumu.go.jp/main_content/000477428.pdf

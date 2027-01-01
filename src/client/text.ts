@@ -49,6 +49,7 @@ export const TEXT = {
   soundOn: "おと オン",
   soundOff: "おと オフ",
   install: "ホームがめんに おく",
+  about: "このゲームについて",
   leave: "へやを ぬける",
   leaveShort: "ぬける",
   leaveAsk: "ほんとうに へやを ぬける？",
