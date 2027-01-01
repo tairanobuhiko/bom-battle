@@ -4,13 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>ボムバトル</title>
+  <meta name="theme-color" content="#1f2430">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
   <main id="app">
     <!-- 文言は src/client/text.ts の TEXT から data-text で入れる -->
     <section id="screen-top" class="screen">
-      <h1 class="title" data-text="title"></h1>
+      <h1 class="title logo"><img src="/images/title-logo.webp" alt="ボムバトル" width="768" height="512"></h1>
       <button id="btn-create" class="big" data-text="create"></button>
       <button id="btn-join" class="big" data-text="join"></button>
     </section>

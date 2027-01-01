@@ -19,6 +19,15 @@ Cloudflare の無料プランだけで動くので、費用は0円です。
 
 色は入った順に、あか・あお・きいろ・みどり になります。
 
+### スマホのホーム画面に置く
+
+ホーム画面にアイコンを置くと、次からはアイコンを押すだけで開けます。
+
+- iPhone（Safari）: ゲームのアドレスを開き、画面の下の共有ボタン（四角から上に矢印が出ている形）を押して、「ホーム画面に追加」を押します
+- Android（Chrome）: ゲームのアドレスを開き、右上の「︙」を押して、「ホーム画面に追加」を押します
+
+ホーム画面のアイコンから開くと、アドレスの欄が出ない、画面いっぱいの表示になります。
+
 ### 音
 
 - ロビーと試合中に BGM が流れ、ボムや爆発などで効果音が鳴ります
@@ -238,6 +247,35 @@ npm run deploy
 - 音の大きさを、ファイルどうしでそろえておくと聞きやすくなります
 - 右上を「おと オフ」にすると、差し替えた音も消えます
 
+## 画像を差し替える
+
+ホーム画面の絵と、アイコンは、`public` フォルダの中の画像を差し替えると変わります。音と違い、画像は GitHub にも上がります。
+
+| 置く場所（`public` フォルダの中） | 使われるところ | 形式と大きさ |
+|---|---|---|
+| `images/home-background.webp` | ホーム画面の背景 | WebP。縦長。キャラなどは絵の下の方に置く（上の方にロゴとボタンが重なる） |
+| `images/title-logo.webp` | ホーム画面のタイトル | WebP。背景は透明。横幅 768px くらい |
+| `favicon.ico` | ブラウザのタブのアイコン | ico（16、32、48px 入り） |
+| `icons/favicon-32.png` | 同上（PNG を使うブラウザ向け） | PNG、32×32px |
+| `apple-touch-icon.png` | iPhone の「ホーム画面に追加」 | PNG、180×180px |
+| `icons/app-icon-192.png`、`icons/app-icon-512.png` | Android の「ホーム画面に追加」 | PNG、192×192px と 512×512px |
+
+### 手順
+
+1. 差し替えたい画像を用意し、ファイルの名前を表のとおりにします
+   - 背景とロゴは WebP にします。PNG から WebP にするには、ターミナルで次のように入力します（`cwebp` は Homebrew の `brew install webp` で入ります）
+
+     ```
+     cwebp -q 80 home-background.png -o home-background.webp
+     cwebp -q 85 -alpha_q 100 -resize 768 512 title-logo.png -o title-logo.webp
+     ```
+
+2. Finder で bom-battle を置いたフォルダを開き、`public` フォルダの中の、表の場所に上書きします
+3. ターミナルで `npm test` を入力します。ホーム画面の背景とロゴが合わせて 600 KB を超えると、テストが失敗します。そのときは、`-q` の数を小さくして作り直します
+4. `npm run dev` で http://localhost:8787 を開いて確かめ、よければ `npm run deploy` で公開します
+
+- スマホは、アイコンを覚えていることがあります。変わらないときは、ホーム画面のアイコンを消して、もう一度「ホーム画面に追加」をします
+
 ---
 
 ## 参考にした公式ドキュメント
@@ -249,3 +287,5 @@ npm run deploy
 - 音のファイルの大きさの上限（Static Assets）: https://developers.cloudflare.com/workers/platform/limits/
 - 置いたファイルを配るのは無料（Billing）: https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
 - mp3 が鳴るブラウザ（MP3）: https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Audio_codecs
+- ホーム画面に追加したときの名前とアイコン（Deploying a manifest）: https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest
+- WebP が使えるブラウザ（Common image file types）: https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Image_types
