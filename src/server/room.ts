@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { createMatch, tickMatch, type MatchState } from "../game/match";
+import { createMatch, removeFromMatch, tickMatch, type MatchState } from "../game/match";
 import { mulberry32 } from "../game/rng";
 import { toPublicRound } from "../game/round";
 import type { Dir, PlayerInput } from "../game/types";
@@ -71,6 +71,8 @@ export class Room extends DurableObject<Env> {
         return this.onInput(ws, undefined, false, true);
       case "throw":
         return this.onThrow(ws, msg.x, msg.y);
+      case "leave":
+        return this.onQuit(ws);
     }
   }
 
@@ -137,6 +139,29 @@ export class Room extends DurableObject<Env> {
     const participantIds = new Set(this.participants.map((p) => p.playerId));
     if (this.match && !remaining.some((s) => participantIds.has(s.member.playerId))) this.stopMatch();
     this.broadcastLobby(ws);
+  }
+
+  /**
+   * 自分で部屋を抜けた。切れただけのときと違い、席は取っておかない（入り直すと、試合中なら次の試合からの参加）。
+   * 試合に出ていたら、その人はすぐにやられたことにし、試合に出ている人が1人になったら、試合を終えて全員を待機に戻す
+   */
+  private onQuit(ws: WebSocket): void {
+    const att = attachmentOf(ws);
+    const me = att?.member;
+    if (!att || !me) return;
+    ws.serializeAttachment({ code: att.code, member: null } satisfies Attachment);
+    delete this.inputs[me.playerId];
+    if (this.match && this.participants.some((p) => p.playerId === me.playerId)) {
+      this.participants = this.participants.filter((p) => p.playerId !== me.playerId);
+      removeFromMatch(this.match, me.playerId);
+      if (this.participants.length < CONFIG.MIN_PLAYERS) this.stopMatch();
+    }
+    try {
+      ws.close(4002, "left");
+    } catch {
+      // もう閉じている
+    }
+    this.onLeave(ws);
   }
 
   // ---- 試合 ----
@@ -300,6 +325,8 @@ function parseMessage(raw: string | ArrayBuffer): ClientMessage | null {
       return isCoord(m.x, CONFIG.BOARD_W) && isCoord(m.y, CONFIG.BOARD_H) ? { t: "throw", x: m.x, y: m.y } : null;
     case "start":
       return { t: "start" };
+    case "leave":
+      return { t: "leave" };
     default:
       return null;
   }

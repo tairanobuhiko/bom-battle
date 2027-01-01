@@ -1,4 +1,5 @@
 import { CONFIG } from "../shared/config";
+import { releaseRemoteBombs } from "./bombs";
 import { createRound } from "./board";
 import { tickRound } from "./round";
 import type { PlayerInput, RoundResult, RoundState } from "./types";
@@ -60,4 +61,21 @@ export function tickMatch(m: MatchState, inputs: Record<string, PlayerInput>, rn
     m.resultMs = 0;
   }
   return events;
+}
+
+/**
+ * 試合の途中で、自分で部屋を抜けた人。今のラウンドではすぐにやられたことにし、次のラウンドからは出さない。
+ * 生きている人が1人になれば、次の更新でそのラウンドは決着する
+ */
+export function removeFromMatch(m: MatchState, playerId: string): void {
+  if (!m.playerIds.includes(playerId)) return;
+  m.playerIds = m.playerIds.filter((id) => id !== playerId);
+  delete m.scores[playerId];
+  const p = m.round.players.find((x) => x.id === playerId);
+  if (!p) return;
+  p.alive = false;
+  p.curse = null;
+  p.throwsLeft = 0;
+  p.aim = null;
+  releaseRemoteBombs(m.round, playerId);
 }

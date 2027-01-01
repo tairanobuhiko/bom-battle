@@ -93,7 +93,7 @@ export function connectRoom(
     onStatus: (s: ConnStatus) => void;
   },
   env: NetEnv = browserEnv(),
-): { send(m: ClientMessage): void; close(): void; reconnectNow(): void } {
+): { send(m: ClientMessage): void; close(): void; leave(): void; reconnectNow(): void } {
   const token = roomToken(opts.code, env.storage);
   let ws: SocketLike | null = null;
   let stopped = false;
@@ -153,6 +153,12 @@ export function connectRoom(
       if (ws?.readyState === OPEN) ws.send(JSON.stringify(m));
     },
     close: () => {
+      stopped = true;
+      ws?.close(1000, "bye");
+    },
+    // 自分で部屋を抜ける。leave を1回だけ送ってから閉じ、つなぎ直さない
+    leave: () => {
+      if (ws?.readyState === OPEN) ws.send(JSON.stringify({ t: "leave" } satisfies ClientMessage));
       stopped = true;
       ws?.close(1000, "bye");
     },
