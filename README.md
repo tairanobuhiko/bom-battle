@@ -177,9 +177,64 @@ npm run deploy
 
 ---
 
+## 音を差し替える
+
+ゲームの BGM と効果音は、自分で用意した音のファイル（mp3）に差し替えられます。
+差し替えていない音は、今のまま（ゲームの中で作った音）が鳴ります。
+
+### 手順
+
+1. 使いたい音のファイルを用意します
+   - 形式は mp3 にします（mp3 なら、スマホでも PC でも鳴ります）
+   - 自分で作った音か、「自由に使ってよい」と書かれた音だけを使ってください。使ってよい範囲は、音を配っているサイトの説明で確かめてください
+2. ファイルの名前を、下の表の「ファイルの名前」に変えます（小文字で、表のとおりに）
+3. Finder で bom-battle を置いたフォルダを開き、`public` フォルダの中の `sounds` フォルダに入れます
+4. ターミナルで次を入力し、http://localhost:8787 で音を確かめます
+
+   ```
+   cd （bom-battle を置いたフォルダ）
+   npm run dev
+   ```
+
+   - 名前が表と違う mp3 があると、ターミナルに「このファイルは使われません」と出ます。名前を直してください
+5. よければ、`control + C` で止めてから `npm run deploy` で公開します
+
+元に戻したいときは、そのファイルを `sounds` フォルダから消して、もう一度 `npm run deploy` をします。
+
+### ファイルの名前
+
+| ファイルの名前 | 鳴るとき |
+|---|---|
+| `bgm-lobby.mp3` | ロビーにいる間（くり返す） |
+| `bgm-match.mp3` | 試合中（くり返す） |
+| `bgm-hurry.mp3` | 試合が2分を過ぎて、外側から壁が迫り始めてから（くり返す） |
+| `jingle-win.mp3` | だれかがラウンドに勝ったとき |
+| `jingle-draw.mp3` | ラウンドがひきわけのとき |
+| `jingle-champion.mp3` | 優勝が決まったとき |
+| `se-bomb.mp3` | 自分がボムを置いたとき |
+| `se-explode.mp3` | ボムが爆発したとき |
+| `se-item.mp3` | 自分がアイテムを取ったとき |
+| `se-out.mp3` | だれかがやられたとき |
+| `se-warn.mp3` | 次に壁になるマスが点滅している間（1秒ごと） |
+| `se-wall.mp3` | 外側の1周が壁になったとき |
+| `se-join.mp3` | ロビーに人が入ってきたとき |
+
+### 気をつけること
+
+- 1つのファイルは 25 MiB まで置けます（Cloudflare の決まり）。ただし、スマホの通信量を考えて、BGM は1〜2MB くらいにするのがおすすめです
+- BGM はくり返し鳴るので、終わりと始まりが自然につながる音にします
+- 試合の曲（`bgm-match.mp3`）だけ替えて、速い版（`bgm-hurry.mp3`）を置かないときは、試合の曲を少し速く鳴らします
+- 音の大きさを、ファイルどうしでそろえておくと聞きやすくなります
+- 右上を「おと オフ」にすると、差し替えた音も消えます
+
+---
+
 ## 参考にした公式ドキュメント
 
 - 認証プロファイル（Resolution order、Account selection）: https://developers.cloudflare.com/workers/wrangler/profiles/
 - アカウント ID の調べ方（Find account ID in Workers & Pages）: https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/
 - はじめての公開（4. Deploy your project）: https://developers.cloudflare.com/workers/get-started/guide/
 - 無料プランの1日の上限（Daily requests）: https://developers.cloudflare.com/workers/platform/limits/
+- 音のファイルの大きさの上限（Static Assets）: https://developers.cloudflare.com/workers/platform/limits/
+- 置いたファイルを配るのは無料（Billing）: https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/
+- mp3 が鳴るブラウザ（MP3）: https://developer.mozilla.org/en-US/docs/Web/Media/Guides/Formats/Audio_codecs

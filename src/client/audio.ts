@@ -1,7 +1,9 @@
-// BGM と効果音を鳴らす。音のファイルは使わず、Web Audio API でその場で作る。
+// BGM と効果音を鳴らす。ふだんは Web Audio API でその場で作った音を鳴らす。
+// public/sounds/ に決まった名前の mp3 が置いてあれば、その音を鳴らす（sound-files.ts）。
 // ブラウザの機能は AudioDeps にまとめ、テストでは差し替える（DOM の型は使わない）
 import { midiToHz, parseNotes, TUNES, type Track } from "./music";
 import type { KV } from "./net";
+import { SOUND_FILES, type SoundName } from "./sound-files";
 import type { Bgm, Jingle, Se } from "./sound-events";
 
 export interface AudioParamLike {
@@ -43,12 +45,17 @@ export interface AudioCtxLike {
   createGain(): GainLike;
   createBuffer(channels: number, length: number, sampleRate: number): BufferLike;
   createBufferSource(): BufferSourceLike;
+  decodeAudioData(data: ArrayBuffer): Promise<BufferLike>;
 }
 
 export interface AudioDeps {
   makeContext(): AudioCtxLike;
   storage: KV;
   later(fn: () => void, ms: number): void;
+  /** 置いた音のファイルの一覧（/sounds/list.json）。読めなければ [] */
+  fetchList(): Promise<string[]>;
+  /** 音のファイルの中身。取れなければ null */
+  fetchFile(name: string): Promise<ArrayBuffer | null>;
 }
 
 export interface Sound {
@@ -69,6 +76,8 @@ const VOLUME = { master: 0.5, bgm: 0.3, se: 0.8 };
 /** BGM は 100ms ごとに、0.3秒先までの音符を予約する */
 const SCHEDULE_MS = 100;
 const LOOKAHEAD_S = 0.3;
+/** 試合の曲だけ差し替えて速い版を置かないとき、試合の曲をこの速さで鳴らす */
+const HURRY_RATE = 1.15;
 
 export function browserAudioDeps(): AudioDeps {
   const g = globalThis as unknown as {
@@ -84,6 +93,16 @@ export function browserAudioDeps(): AudioDeps {
     },
     storage: g.localStorage,
     later: (fn, ms) => void setTimeout(fn, ms),
+    // list.json がないとき（ビルドしていない）は index.html が返るので、JSON として読めなければ [] にする
+    fetchList: () =>
+      fetch("/sounds/list.json")
+        .then((r) => (r.ok ? r.json() : []))
+        .then((x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : []))
+        .catch(() => []),
+    fetchFile: (name) =>
+      fetch(`/sounds/${name}`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .catch(() => null),
   };
 }
 
@@ -98,6 +117,9 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
   let playing: Bgm | null = null;
   /** BGM の予約の番号。曲を変えたら、前の曲の予約は何もしない */
   let generation = 0;
+  /** 読めた差し替えの音と、いま鳴らしている差し替えの BGM */
+  const files = new Map<SoundName, BufferLike>();
+  let fileBgm: BufferSourceLike | null = null;
 
   const bus = (c: AudioCtxLike, volume: number, dest: AudioNodeLike): GainLike => {
     const g = c.createGain();
@@ -163,11 +185,58 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
     },
   };
 
+  /** 差し替えの音を1回鳴らす（loop なら、止めるまでくり返す） */
+  const playFile = (buffer: BufferLike, dest: GainLike, loop: boolean, rate = 1): BufferSourceLike | null => {
+    if (!ctx) return null;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = loop;
+    src.playbackRate.value = rate;
+    src.connect(dest);
+    src.start(ctx.currentTime + 0.05);
+    return src;
+  };
+
+  /** BGM に使う差し替えの音。速い版がなければ、試合の曲を少し速く鳴らす */
+  const bgmFile = (name: Bgm): { buffer: BufferLike; rate: number } | null => {
+    const own = files.get(name);
+    if (own) return { buffer: own, rate: 1 };
+    const match = files.get("match");
+    return name === "hurry" && match ? { buffer: match, rate: HURRY_RATE } : null;
+  };
+
+  /** 置いたファイルの一覧を読み、一覧にあるファイルを読む。読めないものは作った音のまま */
+  const loadFiles = async () => {
+    const list = await deps.fetchList().catch(() => [] as string[]);
+    const wantedFiles = (Object.entries(SOUND_FILES) as [SoundName, string][]).filter(([, f]) => list.includes(f));
+    await Promise.all(
+      wantedFiles.map(async ([name, file]) => {
+        try {
+          const data = await deps.fetchFile(file);
+          if (!data || !ctx) return;
+          files.set(name, await ctx.decodeAudioData(data));
+        } catch {
+          return;
+        }
+        // 鳴らしている BGM の差し替えが読めたら、差し替えの音で鳴らし直す
+        if (playing && (name === playing || (playing === "hurry" && name === "match"))) {
+          playing = null;
+          sync();
+        }
+      }),
+    );
+  };
+
   /** 1トラックの音符を、start 秒から順に並べたもの */
   const lane = (track: Track, start: number) => ({ track, notes: parseNotes(track.notes), i: 0, at: start });
 
   const startLoop = (name: Bgm) => {
-    if (!ctx) return;
+    if (!ctx || !bgmBus) return;
+    const file = bgmFile(name);
+    if (file) {
+      fileBgm = playFile(file.buffer, bgmBus, true, file.rate);
+      return;
+    }
     const my = ++generation;
     const tune = TUNES[name];
     const secPerBeat = 60 / tune.bpm;
@@ -194,6 +263,8 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
     const target = ctx && !muted ? wanted : null;
     if (target === playing) return;
     generation++;
+    if (fileBgm && ctx) fileBgm.stop(ctx.currentTime);
+    fileBgm = null;
     playing = target;
     if (target) startLoop(target);
   };
@@ -209,13 +280,16 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
         const master = bus(ctx, VOLUME.master, ctx.destination);
         bgmBus = bus(ctx, VOLUME.bgm, master);
         seBus = bus(ctx, VOLUME.se, master);
+        void loadFiles();
       }
       if (ctx.state === "suspended") void ctx.resume().catch(() => {});
       sync();
     },
     se(name) {
-      if (!ctx || muted) return;
-      SE[name](ctx.currentTime);
+      if (!ctx || muted || !seBus) return;
+      const file = files.get(name);
+      if (file) playFile(file, seBus, false);
+      else SE[name](ctx.currentTime);
     },
     bgm(name) {
       wanted = name;
@@ -225,6 +299,11 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
       wanted = null;
       sync();
       if (!ctx || muted || !seBus) return;
+      const file = files.get(name);
+      if (file) {
+        playFile(file, seBus, false);
+        return;
+      }
       const tune = TUNES[name];
       const secPerBeat = 60 / tune.bpm;
       for (const t of tune.tracks) {

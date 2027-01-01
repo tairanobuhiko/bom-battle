@@ -7,9 +7,13 @@ function memKV(): KV {
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
 }
 
-/** 作った音の部品（発振器とバッファ再生）を数える、にせの AudioContext */
-function fakeCtx() {
+type FakeBuffer = { tag: string; getChannelData(ch: number): Float32Array };
+type Played = { tag: string | null; loop: boolean; rate: number };
+
+/** 作った音の部品（発振器とバッファ再生）を数える、にせの AudioContext。decodeAudioData は名前を読んで、bad の名前なら失敗する */
+function fakeCtx(bad: Set<string>) {
   const made = { osc: 0, src: 0, contexts: 0 };
+  const played: Played[] = [];
   const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
   const node = () => ({ connect() {} });
   const ctx: AudioCtxLike = {
@@ -26,15 +30,28 @@ function fakeCtx() {
     createBuffer: (_ch, len) => ({ getChannelData: () => new Float32Array(len) }),
     createBufferSource: () => {
       made.src++;
-      return { ...node(), buffer: null, loop: false, playbackRate: param(), start() {}, stop() {} };
+      const src = {
+        ...node(), buffer: null, loop: false, playbackRate: param(), stop() {},
+        start() {
+          played.push({ tag: (src.buffer as FakeBuffer | null)?.tag ?? null, loop: src.loop, rate: src.playbackRate.value });
+        },
+      };
+      return src;
+    },
+    decodeAudioData: async (data) => {
+      const tag = new TextDecoder().decode(data);
+      if (bad.has(tag)) throw new Error("読めない");
+      return { tag, getChannelData: () => new Float32Array(1) } as FakeBuffer;
     },
   };
-  return { ctx, made };
+  return { ctx, made, played };
 }
 
-function setup(storage: KV = memKV()) {
-  const f = fakeCtx();
+/** list は置いたファイルの一覧。missing は一覧にあるのに取れないファイル、bad は読めないファイル */
+function setup(storage: KV = memKV(), files: { list?: string[]; missing?: string[]; bad?: string[] } = {}) {
+  const f = fakeCtx(new Set(files.bad));
   const timers: (() => void)[] = [];
+  const lists = { count: 0 };
   const audio = createAudio({
     makeContext: () => {
       f.made.contexts++;
@@ -42,13 +59,21 @@ function setup(storage: KV = memKV()) {
     },
     storage,
     later: (fn) => void timers.push(fn),
+    fetchList: async () => {
+      lists.count++;
+      return files.list ?? [];
+    },
+    fetchFile: async (name) => (files.missing?.includes(name) ? null : (new TextEncoder().encode(name).buffer as ArrayBuffer)),
   });
   const parts = () => f.made.osc + f.made.src;
   const runTimers = () => {
     for (const fn of timers.splice(0)) fn();
   };
-  return { audio, made: f.made, parts, timers, runTimers, storage };
+  return { audio, made: f.made, played: f.played, lists, parts, timers, runTimers, storage };
 }
+
+/** 読み込み（にせの fetch と decode）が終わるのを待つ */
+const loaded = () => new Promise((r) => setTimeout(r, 0));
 
 describe("音を鳴らす仕組み", () => {
   it("画面に触る前（unlock の前）は、音を頼んでも何も作らない", () => {
@@ -121,5 +146,64 @@ describe("音を鳴らす仕組み", () => {
     const before = s.parts();
     s.runTimers();
     expect(s.parts()).toBe(before);
+  });
+
+  it("差し替えの音があれば、作った音の代わりにそれを鳴らす", async () => {
+    const s = setup(undefined, { list: ["se-bomb.mp3"] });
+    s.audio.unlock();
+    await loaded();
+    const osc = s.made.osc;
+    s.audio.se("bomb");
+    expect(s.made.osc).toBe(osc);
+    expect(s.played.at(-1)).toMatchObject({ tag: "se-bomb.mp3", loop: false });
+  });
+
+  it("一覧にない音、取れないファイル、読めないファイルは、作った音を鳴らす", async () => {
+    const s = setup(undefined, { list: ["se-item.mp3", "se-out.mp3"], missing: ["se-item.mp3"], bad: ["se-out.mp3"] });
+    s.audio.unlock();
+    await loaded();
+    for (const name of ["item", "out", "join"] as const) {
+      const osc = s.made.osc;
+      s.audio.se(name);
+      expect(s.made.osc, name).toBeGreaterThan(osc);
+    }
+  });
+
+  it("差し替えの BGM は、くり返し鳴らす", async () => {
+    const s = setup(undefined, { list: ["bgm-lobby.mp3"] });
+    s.audio.unlock();
+    await loaded();
+    s.audio.bgm("lobby");
+    expect(s.played.at(-1)).toEqual({ tag: "bgm-lobby.mp3", loop: true, rate: 1 });
+    expect(s.timers.length).toBe(0);
+  });
+
+  it("速い版がなくて試合の曲があるときは、試合の曲を少し速く鳴らす", async () => {
+    const s = setup(undefined, { list: ["bgm-match.mp3"] });
+    s.audio.unlock();
+    await loaded();
+    s.audio.bgm("hurry");
+    expect(s.played.at(-1)).toEqual({ tag: "bgm-match.mp3", loop: true, rate: 1.15 });
+  });
+
+  it("読み込みが終わったとき、その BGM が鳴っていたら差し替えの音に切り替える", async () => {
+    const s = setup(undefined, { list: ["bgm-lobby.mp3"] });
+    s.audio.bgm("lobby");
+    s.audio.unlock();
+    expect(s.timers.length).toBe(1); // まずは作った音で鳴らし始める
+    await loaded();
+    expect(s.played.at(-1)).toEqual({ tag: "bgm-lobby.mp3", loop: true, rate: 1 });
+    const osc = s.made.osc;
+    s.runTimers();
+    expect(s.made.osc).toBe(osc);
+  });
+
+  it("一覧は最初の1回だけ読む", async () => {
+    const s = setup();
+    s.audio.unlock();
+    s.audio.unlock();
+    s.audio.unlock();
+    await loaded();
+    expect(s.lists.count).toBe(1);
   });
 });

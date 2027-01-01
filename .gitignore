@@ -2,4 +2,5 @@ node_modules/
 .wrangler/
 .superpowers/
 public/app.js
+public/sounds/list.json
 .DS_Store
