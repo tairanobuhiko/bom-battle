@@ -1,4 +1,4 @@
-// 十字キーの向きと、キャラを描く位置の計算。DOM は使わない（テストから読み込むため）
+// 指を動かした向きと、キャラを描く位置の計算。DOM は使わない（テストから読み込むため）
 import { DIR_DELTA, moveMs } from "../game/movement";
 import type { Dir, Player } from "../game/types";
 

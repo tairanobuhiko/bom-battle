@@ -1,15 +1,15 @@
-// 十字キー、ボムボタン、キーボード（PC で試すとき）
+// 指でなぞる場所（スマホ）と、キーボード（PC で試すとき）
 import type { Dir } from "../game/types";
-import { dirFromVector } from "./dpad";
+import { createGesture, GESTURE, type Gesture, type GestureOut } from "./gesture";
 
 const KEY_DIR: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
 
 export function attachControls(opts: {
-  dpad: HTMLElement;
-  bombButton: HTMLElement;
+  pad: HTMLElement;
+  marker: HTMLElement;
   onDir: (d: Dir | null) => void;
   onBomb: () => void;
-}): () => void {
+}): { detach(): void; reset(): void } {
   let last: Dir | null = null;
   // 向きが変わったときだけ送る（無料枠のリクエストを減らすため）
   const setDir = (d: Dir | null) => {
@@ -18,33 +18,38 @@ export function attachControls(opts: {
     opts.onDir(d);
   };
 
-  // 十字キー: 指ごと（pointerId）に追いかける。十字キーを押したままボムボタンを押せる
-  let dpadPointer: number | null = null;
-  const dirAt = (e: PointerEvent) => {
-    const r = opts.dpad.getBoundingClientRect();
-    return dirFromVector(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2), r.width * 0.12);
+  // はじいたと見なす距離は、なぞる場所の幅で決める。
+  // ゲーム画面が出るまで幅は 0 なので、指が1本も触れていないときに触れたら作り直す
+  const makeGesture = (): Gesture => {
+    const dz = Math.max(GESTURE.MIN_DEAD_ZONE_PX, opts.pad.clientWidth * GESTURE.DEAD_ZONE_RATE);
+    return createGesture({ deadZonePx: dz, followPx: dz * GESTURE.FOLLOW_RATE });
   };
-  const onDpadDown = (e: PointerEvent) => {
-    e.preventDefault();
-    dpadPointer = e.pointerId;
-    opts.dpad.setPointerCapture(e.pointerId);
-    setDir(dirAt(e));
+  let gesture = makeGesture();
+
+  // 指を置いた位置に薄い丸を出す（どこから動かしているか分かるように）
+  const showMarker = () => {
+    const o = gesture.origin();
+    opts.marker.hidden = !o;
+    if (!o) return;
+    const r = opts.pad.getBoundingClientRect();
+    opts.marker.style.left = `${o.x - r.left}px`;
+    opts.marker.style.top = `${o.y - r.top}px`;
   };
-  const onDpadMove = (e: PointerEvent) => {
-    if (e.pointerId === dpadPointer) setDir(dirAt(e));
-  };
-  const onDpadUp = (e: PointerEvent) => {
-    if (e.pointerId !== dpadPointer) return;
-    dpadPointer = null;
-    setDir(null);
+  const apply = (out: GestureOut) => {
+    if (out.dir !== undefined) setDir(out.dir);
+    if (out.bomb) opts.onBomb();
+    showMarker();
   };
 
-  const onBombDown = (e: PointerEvent) => {
+  const onPadDown = (e: PointerEvent) => {
     e.preventDefault();
-    opts.bombButton.classList.add("pressed");
-    opts.onBomb();
+    if (!gesture.origin()) gesture = makeGesture();
+    opts.pad.setPointerCapture(e.pointerId);
+    apply(gesture.down(e.pointerId, e.clientX, e.clientY));
   };
-  const onBombUp = () => opts.bombButton.classList.remove("pressed");
+  const onPadMove = (e: PointerEvent) => apply(gesture.move(e.pointerId, e.clientX, e.clientY));
+  const onPadUp = (e: PointerEvent) => apply(gesture.up(e.pointerId));
+  const onPadCancel = (e: PointerEvent) => apply(gesture.cancel(e.pointerId));
 
   // キーボード: 押している矢印キーのうち、最後に押したものを使う
   const held: Dir[] = [];
@@ -68,18 +73,19 @@ export function attachControls(opts: {
   };
 
   const add: [EventTarget, string, EventListener][] = [
-    [opts.dpad, "pointerdown", onDpadDown as EventListener],
-    [opts.dpad, "pointermove", onDpadMove as EventListener],
-    [opts.dpad, "pointerup", onDpadUp as EventListener],
-    [opts.dpad, "pointercancel", onDpadUp as EventListener],
-    [opts.bombButton, "pointerdown", onBombDown as EventListener],
-    [opts.bombButton, "pointerup", onBombUp],
-    [opts.bombButton, "pointercancel", onBombUp],
+    [opts.pad, "pointerdown", onPadDown as EventListener],
+    [opts.pad, "pointermove", onPadMove as EventListener],
+    [opts.pad, "pointerup", onPadUp as EventListener],
+    [opts.pad, "pointercancel", onPadCancel as EventListener],
     [window, "keydown", onKeyDown as EventListener],
     [window, "keyup", onKeyUp as EventListener],
   ];
   for (const [t, ev, fn] of add) t.addEventListener(ev, fn);
-  return () => {
-    for (const [t, ev, fn] of add) t.removeEventListener(ev, fn);
+  return {
+    detach: () => {
+      for (const [t, ev, fn] of add) t.removeEventListener(ev, fn);
+    },
+    // 画面が切り替わるとき: 止まって、触っている指を忘れる（ボムは置かない）
+    reset: () => apply(gesture.reset()),
   };
 }

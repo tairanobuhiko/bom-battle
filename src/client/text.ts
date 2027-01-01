@@ -21,7 +21,7 @@ export const TEXT = {
   replaced: "ほかの がめんで つながっています",
   back: "へやに もどる",
   cancel: "もどる",
-  bomb: "ボム",
+  padHint: "なぞって うごく ・ タップで ボム",
   title: "ボムバトル",
 } as const;
 

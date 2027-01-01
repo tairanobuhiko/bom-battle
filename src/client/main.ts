@@ -28,6 +28,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const members = (): LobbyMember[] => app.lobby?.members ?? [];
 const names = () => Object.fromEntries(members().map((m) => [m.playerId, m.name]));
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+let controls: ReturnType<typeof attachControls> | null = null;
 
 // ---- 盤面の描画 ----
 
@@ -85,6 +86,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function toTop(message: string | null): void {
+  controls?.reset();
   app.conn?.close();
   app.conn = null;
   history.replaceState(null, "", "/");
@@ -116,6 +118,7 @@ function onMessage(m: ServerMessage): void {
       renderLobby(m, app.selfId, () => app.conn?.send({ t: "start" }));
       // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときなど）、ロビーへ
       if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {
+        controls?.reset();
         void keepAwake(false);
         showScreen("lobby");
       }
@@ -133,11 +136,14 @@ function onMessage(m: ServerMessage): void {
       renderHud(members(), m.scores, m.round.elapsedMs);
       return;
     case "roundEnd":
+      // ラウンドの結果が出たら、指を置いたままでも止める
+      controls?.reset();
       showOverlay(roundResultText(m.result, names()));
       clearTimeout(overlayTimer);
       overlayTimer = setTimeout(() => showOverlay(null), CONFIG.ROUND_RESULT_MS);
       return;
     case "matchEnd":
+      controls?.reset();
       clearTimeout(overlayTimer);
       showOverlay(null);
       void keepAwake(false);
@@ -184,9 +190,9 @@ function init(): void {
   $("btn-go").onclick = () => void onGo();
   $("btn-back").onclick = () => showScreen("lobby");
 
-  attachControls({
-    dpad: $("dpad"),
-    bombButton: $("btn-bomb"),
+  controls = attachControls({
+    pad: $("pad"),
+    marker: $("pad-marker"),
     onDir: (dir) => app.conn?.send({ t: "input", dir }),
     onBomb: () => app.conn?.send({ t: "bomb" }),
   });
