@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 家族4人がそれぞれ自分のスマホで遊ぶ、オリジナルのボム対戦ゲームを、Cloudflare の無料枠だけで動かす。
+**Goal:** 2〜4人の家族がそれぞれ自分のスマホで遊ぶ、オリジナルのボム対戦ゲームを、Cloudflare の無料枠だけで動かす。
 
 **Architecture:** スマホのブラウザで動く画面を、Workers の static assets で配る。部屋ごとに Durable Objects（`Room`）を1つ動かし、当たり判定と勝ち負けはすべてそこで決める。ゲームのルールは入出力を持たない関数にまとめ、部屋サーバーは1秒20回それを呼ぶだけにする。
 
-**Tech Stack:** TypeScript、Cloudflare Workers と Durable Objects（Hibernation WebSocket API）、wrangler 4、vitest 4、@cloudflare/vitest-plugin 1（oizumi-clovers と同じ道具）、esbuild（画面の JS をまとめる）、qrcode 1.5.4
+**Tech Stack:** TypeScript、Cloudflare Workers と Durable Objects（Hibernation WebSocket API）、wrangler 4、vitest 4、@cloudflare/vitest-plugin 1、esbuild（画面の JS をまとめる）、qrcode 1.5.4
 
 **Spec:** `docs/superpowers/specs/2026-12-31-bom-battle-design.md`
 
@@ -21,7 +21,7 @@
 - 画面の字はひらがなを多くする。決まった文言は `src/client/text.ts` の1か所に置く
 - 絵の素材は使わず、Canvas で図形を描く。キャラは丸い体に目をつけた形で、色ちがいの4人。既にある特定のゲームの名前やキャラに似せない
 - 画面のフレームワークは使わない
-- 公開は oizumi-clovers とは別の Cloudflare アカウントの `workers.dev`。`wrangler.jsonc` に `account_id` を書く。独自ドメインとログイン機能は作らない
+- 公開は、ほかのプロジェクトとは別の Cloudflare アカウントの `workers.dev`。`wrangler.jsonc` に `account_id` を書く。独自ドメインとログイン機能は作らない
 - 作らないもの: CPU 対戦、知らない人との対戦、ランキング、アカウント登録、観戦、チャット、BGM と効果音、横向き、PWA
 - ゲームのルールは、入力がスマホから来たか CPU から来たかを区別しない（将来の CPU 対戦のため）
 - テストの内容と結果は `~/.claude/test_result/41187ed0_bom-battle_test_cases.md` と `~/.claude/test_result/41187ed0_bom-battle_test_result.txt` にも保存する
@@ -110,7 +110,7 @@ export const CONFIG = {
 
 `npm init -y` のあと、`package.json` を `"type": "module"`、`"private": true` にする。`npm install -D wrangler@^4 vitest@^4 @cloudflare/vitest-plugin@^1 @cloudflare/workers-types typescript@^5 esbuild` を流す。scripts は `"test": "vitest run"` と `"typecheck": "tsc --noEmit"` にする（ほかは Task 7〜10 で足す）。
 
-- `tsconfig.json`: oizumi-clovers と同じ設定（target ES2022、module ESNext、moduleResolution bundler、strict、noEmit、types に `@cloudflare/workers-types` と `@cloudflare/vitest-plugin/types`）から jsx を除き、`include` を `["src/server/**/*", "src/game/**/*", "src/shared/**/*", "test/**/*", "vitest.config.ts"]` にする
+- `tsconfig.json`: target ES2022、module ESNext、moduleResolution bundler、strict、noEmit、types に `@cloudflare/workers-types` と `@cloudflare/vitest-plugin/types` にし、`include` を `["src/server/**/*", "src/game/**/*", "src/shared/**/*", "test/**/*", "vitest.config.ts"]` にする
 - `vitest.config.ts`: `cloudflareTest(async () => ({ wrangler: { configPath: "./wrangler.jsonc" } }))` を plugins に入れる
 - `wrangler.jsonc`: `name: "bom-battle"`、`main: "src/server/index.ts"`、`compatibility_date: "2026-12-01"`
 - `src/server/index.ts`: どのリクエストにも 404 を返す仮の入口
@@ -801,7 +801,7 @@ Expected: 次の一覧をすべて確かめ、結果をユーザーに伝える�
 - ダブルタップで拡大しない。長押しでメニューが出ない。引っぱっても再読み込みしない
 - 横向きにすると「たてむきに してね」が出る
 - 画面を消してから戻ると、同じキャラで続けられる
-- 小学生の家族が、説明なしで動かしてボムを置ける
+- 小学生が、説明なしで動かしてボムを置ける
 
 - [ ] **Step 7: 全体のテストと型を確かめる** — Run: `npm test && npm run typecheck` / Expected: PASS
 - [ ] **Step 8: コミット** — `git commit -m "feat: 盤面の描画とスマホの操作を追加"`
@@ -825,9 +825,9 @@ Expected: 次の一覧をすべて確かめ、結果をユーザーに伝える�
 1. これは何か（家族2〜4人がスマホで遊ぶボム対戦ゲーム。費用0円）
 2. あそびかた（部屋を作る、QR で入る、スタート、ルール、勝ち負け）
 3. 公開のしかた
-   1. 新しい Cloudflare アカウントを作る（oizumi-clovers とは別のメールアドレスで、https://dash.cloudflare.com/sign-up から。メールの確認まで）
+   1. 新しい Cloudflare アカウントを作る（ほかの Cloudflare アカウントとは別のメールアドレスで、https://dash.cloudflare.com/sign-up から。メールの確認まで）
    2. アカウント ID を調べる（ダッシュボードのどこに出るかを、画面で確かめて書く）
-   3. このフォルダだけ新しいアカウントでログインする: `npx wrangler auth create bom-battle`（ブラウザが開いたら新しいアカウントでログイン）→ `npx wrangler auth activate bom-battle` → `npx wrangler whoami` で新しいアカウントが出ることを確かめる。これは Wrangler の「認証プロファイル」で、ベータ版（https://developers.cloudflare.com/workers/wrangler/profiles/ ）。oizumi-clovers のフォルダは今のログインのまま
+   3. このフォルダだけ新しいアカウントでログインする: `npx wrangler auth create bom-battle`（ブラウザが開いたら新しいアカウントでログイン）→ `npx wrangler auth activate bom-battle` → `npx wrangler whoami` で新しいアカウントが出ることを確かめる。これは Wrangler の「認証プロファイル」で、ベータ版（https://developers.cloudflare.com/workers/wrangler/profiles/ ）。ほかのプロジェクトのフォルダは今のログインのまま
    4. `wrangler.jsonc` の `account_id` にアカウント ID を書く（違うアカウントでログインしていたら公開に失敗し、ほかのアカウントには公開されない。同じページの「Account selection」）
    5. `npm run deploy`。初めてのときに workers.dev のサブドメインを決めるよう聞かれたら、家族に見せてよい名前にする
    6. 出てきたアドレスをスマホで開く

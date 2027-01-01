@@ -1,4 +1,4 @@
-// npm run deploy の前に動く。account_id がないまま、ほかのアカウント（oizumi-clovers）に公開しないため
+// npm run deploy の前に動く。account_id がないまま、ほかのプロジェクトのアカウントに公開しないため
 import { readFileSync } from "node:fs";
 import { findAccountId } from "./account-id.ts";
 
