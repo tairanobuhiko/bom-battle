@@ -20,6 +20,8 @@ export const currentScreen = () => current;
 export function showScreen(name: ScreenName): void {
   current = name;
   for (const s of ["top", "name", "lobby", "game", "result"] as const) $(`screen-${s}`).hidden = s !== name;
+  // 音のボタンは、ロビーとゲーム画面だけに出す
+  $("btn-sound").hidden = !(name === "lobby" || name === "game");
 }
 
 export function showMessage(text: string | null): void {

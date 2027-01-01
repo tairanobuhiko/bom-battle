@@ -1,5 +1,7 @@
 import type { LobbyMember, ServerMessage } from "../shared/protocol";
 import { CONFIG } from "../shared/config";
+import type { PublicRound } from "../game/round";
+import { createAudio } from "./audio";
 import { attachControls } from "./controls";
 import { connectRoom, isFormerMember, roomExists, type ConnStatus } from "./net";
 import { drawRound } from "./render";
@@ -7,6 +9,7 @@ import {
   currentScreen, fillTexts, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage, showNameScreen,
   showOverlay, showScreen,
 } from "./screens";
+import { bgmFor, joinSounds, stateSounds } from "./sound-events";
 import { championText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT } from "./text";
 
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -29,6 +32,13 @@ const members = (): LobbyMember[] => app.lobby?.members ?? [];
 const names = () => Object.fromEntries(members().map((m) => [m.playerId, m.name]));
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
 let controls: ReturnType<typeof attachControls> | null = null;
+
+// ---- 音 ----
+
+const sound = createAudio();
+/** 音を鳴らす場面を見つけるために、前の盤面と、前にロビーにつながっていた人数を覚えておく */
+let prevRound: PublicRound | null = null;
+let prevConnected: number | null = null;
 
 // ---- 盤面の描画 ----
 
@@ -55,6 +65,7 @@ function frame(now: number): void {
     const me = st.round.players.find((p) => p.id === app.selfId);
     $("outmsg").hidden = !me || me.alive || st.phase !== "playing";
   }
+  sound.bgm(bgmFor(currentScreen(), app.lastState?.phase ?? null, app.lastState?.round.elapsedMs ?? 0));
   requestAnimationFrame(frame);
 }
 
@@ -97,11 +108,17 @@ function toTop(message: string | null): void {
 function connect(code: string, create: boolean, name: string): void {
   app.conn?.close();
   history.replaceState(null, "", `/r/${code}`);
+  prevRound = null;
+  prevConnected = null;
   app.conn = connectRoom({ code, create, name, onMessage, onStatus });
 }
 
 function onStatus(s: ConnStatus): void {
-  if (s === "open") showMessage(null);
+  if (s === "open") {
+    showMessage(null);
+    // つなぎ直した直後の最初の盤面で、音をまとめて鳴らさないように
+    prevRound = null;
+  }
   if (s === "retrying") showMessage(TEXT.retrying);
   if (s === "offline") showMessage(TEXT.offline);
   if (s === "not_found") toTop(TEXT.notFound);
@@ -115,6 +132,11 @@ function onMessage(m: ServerMessage): void {
       return;
     case "lobby":
       app.lobby = m;
+      {
+        const connected = m.members.filter((x) => x.connected).length;
+        for (const s of joinSounds(prevConnected, connected)) sound.se(s);
+        prevConnected = connected;
+      }
       renderLobby(m, app.selfId, () => app.conn?.send({ t: "start" }));
       // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときなど）、ロビーへ
       if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {
@@ -124,6 +146,8 @@ function onMessage(m: ServerMessage): void {
       }
       return;
     case "state":
+      for (const s of stateSounds(prevRound, m.round, app.selfId)) sound.se(s);
+      prevRound = m.round;
       app.lastState = m;
       app.lastStateAt = performance.now();
       // 次の試合が始まったら、結果の画面からでもゲーム画面に切り替える
@@ -138,12 +162,14 @@ function onMessage(m: ServerMessage): void {
     case "roundEnd":
       // ラウンドの結果が出たら、指を置いたままでも止める
       controls?.reset();
+      sound.jingle(m.result.kind === "win" ? "win" : "draw");
       showOverlay(roundResultText(m.result, names()));
       clearTimeout(overlayTimer);
       overlayTimer = setTimeout(() => showOverlay(null), CONFIG.ROUND_RESULT_MS);
       return;
     case "matchEnd":
       controls?.reset();
+      sound.jingle("champion");
       clearTimeout(overlayTimer);
       showOverlay(null);
       void keepAwake(false);
@@ -197,6 +223,19 @@ function init(): void {
     onBomb: () => app.conn?.send({ t: "bomb" }),
   });
   window.addEventListener("resize", resizeBoard);
+
+  // 音のボタン。押すたびにオンとオフを切り替え、スマホごとに覚える
+  const soundBtn = $("btn-sound");
+  const showSound = () => (soundBtn.textContent = sound.isMuted() ? TEXT.soundOff : TEXT.soundOn);
+  soundBtn.onclick = () => {
+    sound.setMuted(!sound.isMuted());
+    showSound();
+  };
+  showSound();
+  // ブラウザは画面に触るまで音を出さない。指で触ったときは、指を離したとき（pointerup、touchend）に音を出せるようになる
+  for (const ev of ["pointerdown", "pointerup", "touchend", "keydown"]) {
+    document.addEventListener(ev, () => sound.unlock(), { capture: true });
+  }
   resizeBoard();
   requestAnimationFrame(frame);
 

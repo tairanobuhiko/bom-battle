@@ -36,6 +36,9 @@ button:disabled { opacity: 0.4; }
 /* ゲーム画面: 上に勝ち数と残り時間、真ん中に盤面、下に指でなぞる場所 */
 .screen.game { justify-content: flex-start; gap: 8px; padding-top: 8px; position: relative; }
 #hud { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 18px; }
+/* 右上の音のボタンと重ならないように、右をあける */
+.screen.game #hud { padding-right: 96px; }
+#btn-sound { position: fixed; top: calc(env(safe-area-inset-top) + 8px); right: 12px; z-index: 5; font-size: 16px; padding: 6px 12px; border-radius: 12px; background: #3a4255; color: #f4f4f4; }
 #hud-scores { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 #hud-timer { font-size: 22px; font-weight: bold; }
 #board { display: block; }
