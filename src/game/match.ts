@@ -2,6 +2,7 @@ import { CONFIG } from "../shared/config";
 import { releaseRemoteBombs } from "./bombs";
 import { createRound } from "./board";
 import { tickRound } from "./round";
+import { scatterItems } from "./scatter";
 import type { PlayerInput, RoundResult, RoundState } from "./types";
 
 export interface MatchState {
@@ -65,9 +66,9 @@ export function tickMatch(m: MatchState, inputs: Record<string, PlayerInput>, rn
 
 /**
  * 試合の途中で、自分で部屋を抜けた人。今のラウンドではすぐにやられたことにし、次のラウンドからは出さない。
- * 生きている人が1人になれば、次の更新でそのラウンドは決着する
+ * 生きている人が1人になれば、次の更新でそのラウンドは決着する。ラウンドの途中なら、取ったアイテムを床に散らばらせる
  */
-export function removeFromMatch(m: MatchState, playerId: string): void {
+export function removeFromMatch(m: MatchState, playerId: string, rng: () => number = () => 0): void {
   if (!m.playerIds.includes(playerId)) return;
   m.playerIds = m.playerIds.filter((id) => id !== playerId);
   delete m.scores[playerId];
@@ -78,4 +79,5 @@ export function removeFromMatch(m: MatchState, playerId: string): void {
   p.throwsLeft = 0;
   p.aim = null;
   releaseRemoteBombs(m.round, playerId);
+  if (m.phase === "playing") scatterItems(m.round, p, rng);
 }

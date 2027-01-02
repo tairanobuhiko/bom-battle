@@ -3,6 +3,7 @@ import { detonateBombs, moveBombs, placeBombs, releaseRemoteBombs, throwBombs, u
 import { pickCurse, updateCurses } from "./curses";
 import { currentTile, stepMovement } from "./movement";
 import { closeDueRings, warningRing } from "./rings";
+import { scatterItems } from "./scatter";
 import type { PlayerInput, RoundState } from "./types";
 
 export type PublicRound = Omit<RoundState, "hiddenItems"> & { warningRing: number | null };
@@ -16,6 +17,7 @@ function pickupItems(s: RoundState, rng: () => number): void {
     const kind = s.items[i].kind;
     s.items.splice(i, 1);
     p.pickups += 1;
+    p.collected.push(kind);
     if (kind === "bomb") p.maxBombs = Math.min(p.maxBombs + 1, CONFIG.MAX_BOMBS);
     if (kind === "fire") p.fire = Math.min(p.fire + 1, CONFIG.MAX_FIRE);
     if (kind === "speed") p.speedLevel = Math.min(p.speedLevel + 1, CONFIG.MAX_SPEED_LEVEL);
@@ -38,7 +40,7 @@ function pickupItems(s: RoundState, rng: () => number): void {
   }
 }
 
-function knockOut(s: RoundState): void {
+function knockOut(s: RoundState, rng: () => number): void {
   for (const p of s.players) {
     if (!p.alive) continue;
     const { x, y } = currentTile(p);
@@ -47,6 +49,7 @@ function knockOut(s: RoundState): void {
       p.alive = false;
       p.curse = null;
       releaseRemoteBombs(s, p.id);
+      scatterItems(s, p, rng);
     }
   }
 }
@@ -58,7 +61,7 @@ function decide(s: RoundState): void {
   else if (s.elapsedMs >= CONFIG.DRAW_MS) s.result = { kind: "draw" };
 }
 
-/** 1回の更新。入力の出どころ（スマホか CPU か）は区別しない。rng はふしぎな びんの状態を選ぶのに使う（渡さないときは、いつも1つ目） */
+/** 1回の更新。入力の出どころ（スマホか CPU か）は区別しない。rng は、ふしぎな びんの状態と、やられた人のアイテムを散らばらせる場所を選ぶのに使う（渡さないときは、いつも1つ目） */
 export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>, rng: () => number = () => 0): void {
   if (s.result) return;
   placeBombs(s, inputs);
@@ -71,7 +74,7 @@ export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>, rn
   updateBombs(s);
   s.elapsedMs += CONFIG.TICK_MS;
   closeDueRings(s);
-  knockOut(s);
+  knockOut(s, rng);
   decide(s);
 }
 

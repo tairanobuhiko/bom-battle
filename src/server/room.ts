@@ -153,7 +153,7 @@ export class Room extends DurableObject<Env> {
     delete this.inputs[me.playerId];
     if (this.match && this.participants.some((p) => p.playerId === me.playerId)) {
       this.participants = this.participants.filter((p) => p.playerId !== me.playerId);
-      removeFromMatch(this.match, me.playerId);
+      removeFromMatch(this.match, me.playerId, this.rng);
       if (this.participants.length < CONFIG.MIN_PLAYERS) this.stopMatch();
     }
     try {
