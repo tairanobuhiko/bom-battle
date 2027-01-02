@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cpuInput, newCpuMemory, type CpuMemory } from "../../src/game/cpu";
+import { CPU_LEVELS, cpuInput, newCpuMemory, type CpuMemory } from "../../src/game/cpu";
+import { ENEMY_KINDS } from "../../src/game/enemies";
 import { mulberry32 } from "../../src/game/rng";
 import { createStory, enemyId, isEnemyId, isStoryStage, STORY_STAGES, storyOutcome, tickStory, type StoryState } from "../../src/game/story";
 import { STAGE_IDS } from "../../src/game/stages";
@@ -41,7 +42,19 @@ describe("ストーリーのステージ", () => {
       expect(STAGE_IDS).toContain(st.board);
       expect(st.enemies.length).toBeGreaterThanOrEqual(1);
       expect(st.enemies.length).toBeLessThanOrEqual(3);
+      for (const e of st.enemies) {
+        expect(CPU_LEVELS).toContain(e.level);
+        expect(ENEMY_KINDS).toContain(e.kind);
+      }
     }
+  });
+
+  it("1-1 はふつうの敵だけ。1-2 でポイズンが1人、1-3 でポイズンが2人まざる", () => {
+    const kinds = STORY_STAGES.map((st) => st.enemies.map((e) => e.kind));
+    expect(kinds[0].every((k) => k === "basic")).toBe(true);
+    expect(kinds[1].filter((k) => k === "poison")).toHaveLength(1);
+    expect(kinds[2].filter((k) => k === "poison")).toHaveLength(2);
+    expect(kinds.flat().every((k) => k === "basic" || k === "poison")).toBe(true);
   });
 
   it("ステージの番号として使えるのは、0 から ステージの数 - 1 までの整数だけ", () => {
@@ -56,6 +69,21 @@ describe("ストーリーのステージ", () => {
 });
 
 describe("ストーリーのステージを始める", () => {
+  it("敵には、ステージで決めた種類がつく。人にはつかない", () => {
+    const s = createStory(2, ["あき"], mulberry32(1));
+    const kinds = STORY_STAGES[2].enemies.map((e) => e.kind);
+    expect(s.round.players.filter((p) => isEnemyId(p.id)).map((p) => p.enemy?.kind)).toEqual(kinds);
+    expect(s.round.players.find((p) => p.id === "あき")!.enemy).toBeUndefined();
+  });
+
+  it("ストーリーの更新では、敵の特徴も進む（毒の床にふれた人は、ボムを置けなくなる）", () => {
+    const s = createStory(1, ["あき"], mulberry32(1));
+    const me = at(s.round, "あき");
+    s.round.poisonFloors = [{ ...me, remainingMs: 3000 }];
+    tickStory(s, { あき: idle() }, mulberry32(2));
+    expect(s.round.players.find((p) => p.id === "あき")!.curse?.kind).toBe("noBomb");
+  });
+
   it("1人のとき: 人は左上、敵は右上と右下から始める", () => {
     const s = createStory(0, ["あき"], mulberry32(1));
     expect(s.round.players.map((p) => p.id)).toEqual(["あき", "enemy-0", "enemy-1"]);
@@ -173,7 +201,7 @@ describe("遊んでみる（CPU に人の代わりをさせる）", () => {
     const enemies = new Set(s.round.players.filter((p) => isEnemyId(p.id)).map((p) => p.id));
     const humans = new Set(["あき"]);
     const mem: Record<string, CpuMemory> = Object.fromEntries(s.round.players.map((p) => [p.id, newCpuMemory()]));
-    const levels = Object.fromEntries(STORY_STAGES[stage].enemies.map((lv, i) => [enemyId(i), lv]));
+    const levels = Object.fromEntries(STORY_STAGES[stage].enemies.map((e, i) => [enemyId(i), e.level]));
     for (let t = 0; t < CONFIG.DRAW_MS / CONFIG.TICK_MS + 10; t++) {
       const inputs: Record<string, PlayerInput> = {};
       for (const p of s.round.players) {
@@ -187,11 +215,13 @@ describe("遊んでみる（CPU に人の代わりをさせる）", () => {
     throw new Error("決まらなかった");
   }
 
+  // 8回だけだと、乱数の使い方が少し変わっただけで結果がぶれるので、32回遊ばせる
   it("どのステージも、3分までに必ずクリアか失敗が決まり、つよい CPU なら半分以上クリアできる", () => {
+    const games = 32;
     for (let stage = 0; stage < STORY_STAGES.length; stage++) {
       let cleared = 0;
-      for (let seed = 1; seed <= 8; seed++) if (play(stage, seed)) cleared++;
-      expect(cleared, `stage ${stage}`).toBeGreaterThanOrEqual(4);
+      for (let seed = 1; seed <= games; seed++) if (play(stage, seed)) cleared++;
+      expect(cleared, `stage ${stage}`).toBeGreaterThanOrEqual(games / 2);
     }
   });
 });

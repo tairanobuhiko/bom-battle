@@ -38,6 +38,7 @@ export function placeBombs(s: RoundState, inputs: Record<string, PlayerInput>): 
     const bomb: Bomb = { x, y, ownerId: p.id, fuseMs: fuseOf(p), fire: p.fire };
     if (p.pierce) bomb.pierce = true;
     if (p.remote) bomb.remote = true;
+    if (p.enemy?.kind === "poison") bomb.poison = true;
     s.bombs.push(bomb);
   }
 }
@@ -162,12 +163,18 @@ export function updateBombs(s: RoundState): void {
 
   const exploded = new Set<Bomb>();
   const blastTiles = new Set<number>();
+  // ポイズンのボムの爆風のマス（消えたあとに毒の床を残す）
+  const poisonTiles = new Set<number>();
   const hitBlocks = new Set<number>();
   while (queue.length > 0) {
     const bomb = queue.shift()!;
     if (exploded.has(bomb)) continue;
     exploded.add(bomb);
-    blastTiles.add(idxOf(s, bomb.x, bomb.y));
+    const add = (idx: number) => {
+      blastTiles.add(idx);
+      if (bomb.poison) poisonTiles.add(idx);
+    };
+    add(idxOf(s, bomb.x, bomb.y));
     for (const { dx, dy } of Object.values(DIR_DELTA)) {
       for (let i = 1; i <= bomb.fire; i++) {
         const x = bomb.x + dx * i;
@@ -176,7 +183,7 @@ export function updateBombs(s: RoundState): void {
         // 4. 止まるかどうかは、この更新を始めたときのブロックで決める
         const tile = s.tiles[idx];
         if (tile === undefined || tile === "wall") break;
-        blastTiles.add(idx);
+        add(idx);
         if (tile === "block") {
           hitBlocks.add(idx);
           // 貫通ボムの爆風は、ブロックを壊しながら先へ進む
@@ -208,7 +215,9 @@ export function updateBombs(s: RoundState): void {
     const x = idx % s.width;
     const y = Math.floor(idx / s.width);
     const existing = s.blasts.find((b) => b.x === x && b.y === y);
-    if (existing) existing.remainingMs = CONFIG.BLAST_MS;
-    else s.blasts.push({ x, y, remainingMs: CONFIG.BLAST_MS });
+    const blast = existing ?? { x, y, remainingMs: CONFIG.BLAST_MS };
+    blast.remainingMs = CONFIG.BLAST_MS;
+    if (poisonTiles.has(idx)) blast.poison = true;
+    if (!existing) s.blasts.push(blast);
   }
 }

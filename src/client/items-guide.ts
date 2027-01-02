@@ -1,6 +1,7 @@
 // 待機画面のアイテムの説明の中身。DOM は使わない（テストから読み込むため）
 import { CURSES } from "../game/curses";
-import type { Curse, ItemKind } from "../game/types";
+import { ENEMY_CURSES, ENEMY_KINDS } from "../game/enemies";
+import type { Curse, EnemyKind, ItemKind } from "../game/types";
 import { CONFIG } from "../shared/config";
 import { TEXT } from "./text";
 
@@ -35,4 +36,20 @@ export function itemGuide(): GuideRow[] {
     bad: BAD.has(kind),
     curses: kind === "potion" ? CURSES : [],
   }));
+}
+
+export interface EnemyGuideRow {
+  kind: EnemyKind;
+  name: string;
+  text: string;
+  /** ふれると、頭の上に出る状態の絵（ポイズンとアイスだけ） */
+  curses: readonly Curse[];
+}
+
+/** ストーリーの部屋で、アイテムの前に並べる敵の説明 */
+export function enemyGuide(): EnemyGuideRow[] {
+  return ENEMY_KINDS.map((kind) => {
+    const curse = ENEMY_CURSES[kind];
+    return { kind, ...TEXT.enemies[kind], curses: curse ? [curse] : [] };
+  });
 }

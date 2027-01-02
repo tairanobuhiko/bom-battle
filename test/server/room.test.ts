@@ -1,6 +1,7 @@
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Room } from "../../src/server/room";
+import { STORY_STAGES } from "../../src/game/story";
 import { CONFIG } from "../../src/shared/config";
 import type { ServerMessage } from "../../src/shared/protocol";
 import { closeAll, join, openSocket, sleep } from "./helpers";
@@ -510,6 +511,18 @@ describe("ストーリーの部屋", () => {
     b.send({ t: "storyStage", stage: 1 });
     await sleep(300);
     expect(await saved("1053", "storyStage")).toBeUndefined();
+  });
+
+  it("敵の種類は、ゲームの状態に入って届く（1-2 にはポイズンがいる）", async () => {
+    const a = await openSocket("1054", { create: true });
+    await joinStory(a, "ta", "あき");
+    a.send({ t: "storyStage", stage: 1 });
+    await a.next(isLobby((l) => l.storyStage === 1));
+    a.send({ t: "start" });
+    const first = (await a.next(isState())) as State;
+    const kinds = first.round.players.filter((p) => p.id.startsWith("enemy-")).map((p) => p.enemy?.kind);
+    expect(kinds).toEqual(STORY_STAGES[1].enemies.map((e) => e.kind));
+    expect(kinds).toContain("poison");
   });
 
   it("1人でスタートでき、選んだステージの敵が出て、自分で動く。待機画面の一覧に敵は出ない", async () => {

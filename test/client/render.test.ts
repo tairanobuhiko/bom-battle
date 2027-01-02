@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { AIM, BADGE, drawRound, type BoardPen } from "../../src/client/render";
-import { ENEMY_COLOR } from "../../src/client/text";
+import { AIM, BADGE, drawRound, POISON, type BoardPen } from "../../src/client/render";
+import { ENEMY_COLORS } from "../../src/client/text";
+import { ENEMY_KINDS, setupEnemy } from "../../src/game/enemies";
 import { toPublicRound } from "../../src/game/round";
-import type { Bomb } from "../../src/game/types";
+import type { Bomb, EnemyKind, RoundState } from "../../src/game/types";
 import { fromAscii } from "../game/helpers";
 import { points, record, spikeTips } from "./pen";
 
@@ -105,11 +106,16 @@ describe("ふしぎな びんの状態のキャラ", () => {
 
 
 describe("ストーリーの敵", () => {
-  const drawEnemy = () => {
+  /** 敵（3, 3 のマス）を描く。change で、描く前の盤面を変えられる */
+  const drawEnemy = (kind: EnemyKind = "basic", change: (s: RoundState) => void = () => {}, nowMs = 0) => {
     const s = fromAscii(["#####", "#1..#", "#...#", "#..2#", "#####"]);
     s.players[1].id = "enemy-0";
-    return record((p) => drawRound(p as BoardPen, toPublicRound(s), { selfId: "p1", tilePx: T, nowMs: 0, sinceMs: 0, colors: { p1: "#e5484d" } }));
+    setupEnemy(s.players[1], kind);
+    change(s);
+    return record((p) => drawRound(p as BoardPen, toPublicRound(s), { selfId: "p1", tilePx: T, nowMs, sinceMs: 0, colors: { p1: "#e5484d" } }));
   };
+  const bodyAt = (calls: ReturnType<typeof drawEnemy>, tx: number) =>
+    calls.findIndex((c) => c.name === "arc" && (c.args as number[])[2] === Math.round(T * 0.4 * 10) / 10 && (c.args as number[])[0] === tx * T + T / 2);
   /** そのマスの中に引いた線の数（まゆげ） */
   const linesIn = (calls: ReturnType<typeof drawEnemy>, tx: number, ty: number) =>
     calls.filter((c) => {
@@ -118,11 +124,47 @@ describe("ストーリーの敵", () => {
       return x >= tx * T && x <= (tx + 1) * T && y >= ty * T && y <= (ty + 1) * T;
     }).length;
 
-  it("敵は、敵の色の丸い体で描く（待機画面の色の一覧にはいないため）", () => {
-    const calls = drawEnemy();
-    const body = calls.findIndex((c) => c.name === "arc" && (c.args as number[])[2] === Math.round(T * 0.4 * 10) / 10 && (c.args as number[])[0] === 3 * T + T / 2);
-    expect(body).toBeGreaterThanOrEqual(0);
-    expect(calls.slice(0, body).reverse().find((c) => c.name === "fillStyle=")?.args[0]).toBe(ENEMY_COLOR);
+  it("敵は、種類ごとの色の丸い体で描く（待機画面の色の一覧にはいないため）", () => {
+    for (const kind of ENEMY_KINDS) {
+      const calls = drawEnemy(kind);
+      const body = bodyAt(calls, 3);
+      expect(body, kind).toBeGreaterThanOrEqual(0);
+      expect(calls.slice(0, body).reverse().find((c) => c.name === "fillStyle=")?.args[0], kind).toBe(ENEMY_COLORS[kind]);
+    }
+    expect(new Set(Object.values(ENEMY_COLORS)).size).toBe(ENEMY_KINDS.length);
+  });
+
+  it("アイスだけ、頭の上に氷のかけらを描く（体より上に点がある）", () => {
+    const cy = 3 * T + T / 2;
+    // 線（moveTo と lineTo）で描いた点だけを数える（床のマスの四角の角は数えない）
+    const above = (kind: EnemyKind) =>
+      drawEnemy(kind)
+        .filter((c) => c.name === "moveTo" || c.name === "lineTo")
+        .map((c) => c.args as number[])
+        .filter(([x, y]) => Math.abs(x - (3 * T + T / 2)) <= T * 0.5 && y < cy - T * 0.42 && y > 2 * T).length;
+    expect(above("ice")).toBeGreaterThan(0);
+    expect(above("basic")).toBe(0);
+  });
+
+  it("毒の床のマスを、毒の色でぬる。毒の床がなければ、毒の色は使わない", () => {
+    /** そのマスいっぱいの四角を、毒の色でぬったか（床の色は、その前にぬる） */
+    const poisoned = (calls: ReturnType<typeof drawEnemy>, tx: number, ty: number) =>
+      calls.some(
+        (c, i) =>
+          c.name === "fillRect" &&
+          c.args.join() === [tx * T, ty * T, T, T].join() &&
+          calls.slice(0, i).reverse().find((d) => d.name === "fillStyle=")?.args[0] === POISON.fill,
+      );
+    expect(poisoned(drawEnemy("poison", (s) => (s.poisonFloors = [{ x: 2, y: 2, remainingMs: 1000 }])), 2, 2)).toBe(true);
+    expect(poisoned(drawEnemy("poison"), 2, 2)).toBe(false);
+  });
+
+  it("よろいが取れてやられない間のアーマーは、点滅する（消えているときは体を描かない）", () => {
+    const guarded = (nowMs: number) => drawEnemy("armor", (s) => (s.players[1].enemy = { kind: "armor", armor: false, guardMs: 500 }), nowMs);
+    const shown = [0, 100, 200, 300].map((ms) => bodyAt(guarded(ms), 3) >= 0);
+    expect(shown).toContain(true);
+    expect(shown).toContain(false);
+    expect(bodyAt(drawEnemy("armor", () => {}, 100), 3)).toBeGreaterThanOrEqual(0);
   });
 
   it("敵にだけ、こわい目つきのまゆげを描く", () => {

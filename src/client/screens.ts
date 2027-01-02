@@ -3,13 +3,15 @@ import type { LobbyMember, ServerMessage } from "../shared/protocol";
 import { CONFIG, SLOT_NAMES } from "../shared/config";
 import { enemiesLeftText, hudTimer, SLOT_COLORS, TEXT } from "./text";
 import { drawCurseBadge, drawItemIcon, type Pen } from "./icons";
-import { itemGuide } from "./items-guide";
+import { enemyGuide, itemGuide } from "./items-guide";
+import { drawEnemyIcon } from "./render";
 import { soundButtonShown } from "./sound-events";
 import { stageButtons } from "./stage-view";
 import { cpuAddButton, cpuControls, type CpuActions } from "./cpu-view";
 import { storyStageButtons } from "./story-view";
 import type { StageChoice } from "../game/stages";
 import { ISLANDS, STORY_STAGES } from "../game/story";
+import type { Curse } from "../game/types";
 
 export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -235,24 +237,56 @@ function itemRow(row: ReturnType<typeof itemGuide>[number]): HTMLLIElement {
   const body = document.createElement("div");
   body.append(text, meta);
   li.append(iconCanvas(40, (pen) => drawItemIcon(pen, 0, 0, 40, row.kind)), body);
-  if (row.curses.length > 0) {
-    const list = document.createElement("div");
-    list.className = "curse-list";
-    for (const kind of row.curses) {
-      const item = document.createElement("span");
-      item.append(iconCanvas(26, (pen) => drawCurseBadge(pen, 13, 13, 12, kind)), TEXT.curses[kind]);
-      list.append(item);
-    }
-    li.append(list);
-  }
+  if (row.curses.length > 0) li.append(curseList(row.curses));
   return li;
 }
 
-let guideBuilt = false;
-export function openItemGuide(): void {
-  if (!guideBuilt) {
-    $("items-list").replaceChildren(...itemGuide().map(itemRow));
-    guideBuilt = true;
+/** ふしぎな びんの状態の絵と名前を、縦に並べる */
+function curseList(curses: readonly Curse[]): HTMLDivElement {
+  const list = document.createElement("div");
+  list.className = "curse-list";
+  for (const kind of curses) {
+    const item = document.createElement("span");
+    item.append(iconCanvas(26, (pen) => drawCurseBadge(pen, 13, 13, 12, kind)), TEXT.curses[kind]);
+    list.append(item);
+  }
+  return list;
+}
+
+/** 敵の説明の1行。絵は盤面と同じ描き方。名前の下に一言と、ふれたときの状態の絵 */
+function enemyRow(row: ReturnType<typeof enemyGuide>[number]): HTMLLIElement {
+  const li = document.createElement("li");
+  const name = document.createElement("div");
+  name.className = "item-text";
+  name.textContent = row.name;
+  const text = document.createElement("div");
+  text.className = "item-meta";
+  text.textContent = row.text;
+  const body = document.createElement("div");
+  body.append(name, text);
+  li.append(iconCanvas(40, (pen) => drawEnemyIcon(pen, 20, 24, 30, row.kind)), body);
+  if (row.curses.length > 0) li.append(curseList(row.curses));
+  return li;
+}
+
+/** 説明の一覧の見出し（ストーリーの部屋で「てき」と「アイテム」を分ける） */
+function guideHeading(text: string): HTMLLIElement {
+  const li = document.createElement("li");
+  li.className = "guide-heading";
+  li.textContent = text;
+  return li;
+}
+
+/** 作った一覧が、ストーリーの部屋のものか。部屋の種類が変わったら作り直す */
+let guideStory: boolean | null = null;
+/** アイテムの説明を開く。ストーリーの部屋では、アイテムの前に敵を並べる */
+export function openItemGuide(story: boolean): void {
+  if (guideStory !== story) {
+    const items = itemGuide().map(itemRow);
+    $("items-list").replaceChildren(
+      ...(story ? [guideHeading(TEXT.guideEnemies), ...enemyGuide().map(enemyRow), guideHeading(TEXT.guideItems), ...items] : items),
+    );
+    guideStory = story;
   }
   $("items-dialog").hidden = false;
   $("items-list").scrollTop = 0;

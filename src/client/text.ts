@@ -2,6 +2,7 @@
 import type { CpuLevel } from "../game/cpu";
 import type { StageChoice } from "../game/stages";
 import type { IslandId } from "../game/story";
+import type { EnemyKind } from "../game/types";
 import type { Curse, ItemKind, RoundResult } from "../game/types";
 import type { Rarity } from "./items-guide";
 import { CONFIG } from "../shared/config";
@@ -20,6 +21,15 @@ const CPU_LEVEL_TEXT: Record<CpuLevel, string> = { easy: "やさしい", normal:
 
 /** ストーリーの島の名前。島を足したら、ここに書かないと型チェックで分かる */
 const ISLAND_TEXT: Record<IslandId, string> = { forest: "もりの しま" };
+
+/** ストーリーの敵の名前と、アイテムの説明に出す一言。「こうなる」のあとに、頭の上に出る絵を並べる */
+const ENEMY_TEXT: Record<EnemyKind, { name: string; text: string }> = {
+  basic: { name: "ふつうの てき", text: "ボムを おいて おいかけて くる" },
+  poison: { name: "ポイズン", text: "どくの ゆかを のこす。ふれると こうなる" },
+  thunder: { name: "サンダー", text: "あしが はやい" },
+  ice: { name: "アイス", text: "ぶつかると こうなる" },
+  armor: { name: "アーマー", text: "ばくふうに 1かい たえる" },
+};
 
 /** 待機画面のアイテムの説明。小学生が読めるように、漢字を使わず短くする。アイテムを足したら、ここに書かないと型チェックで分かる */
 const ITEM_TEXT: Record<ItemKind, string> = {
@@ -102,13 +112,22 @@ export const TEXT = {
   storyReset: "きろくを けす",
   storyResetAsk: "ストーリーの きろくを けす？",
   storyResetYes: "けす",
+  enemies: ENEMY_TEXT,
+  guideEnemies: "てき",
+  guideItems: "アイテム",
 } as const;
 
 /** slot 0〜3 の色（あか、あお、きいろ、みどり） */
 export const SLOT_COLORS = ["#e5484d", "#3e63dd", "#f5c400", "#30a46c"] as const;
 
-/** ストーリーの敵の色。人の4色と見分けられる、むらさき */
-export const ENEMY_COLOR = "#7b4fb8";
+/** ストーリーの敵の体の色。ふつうの敵は、人の4色と見分けられる、むらさき。ほかは用意した絵の色に合わせる */
+export const ENEMY_COLORS: Record<EnemyKind, string> = {
+  basic: "#7b4fb8",
+  poison: "#8ccf2e",
+  thunder: "#f0ad1c",
+  ice: "#3cc6e0",
+  armor: "#8e949c",
+};
 
 /** 秒を切り上げて「分:秒」 */
 export function formatTime(ms: number): string {

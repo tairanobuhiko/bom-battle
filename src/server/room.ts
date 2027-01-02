@@ -249,7 +249,7 @@ export class Room extends DurableObject<Env> {
     }
     const stage = this.storyStage();
     const humans = joined.map((s) => ({ ...s.member, waiting: false })).sort((a, b) => a.slot - b.slot);
-    const enemies: Member[] = STORY_STAGES[stage].enemies.map((level, i) => ({
+    const enemies: Member[] = STORY_STAGES[stage].enemies.map(({ level }, i) => ({
       playerId: enemyId(i),
       token: "",
       name: "",
