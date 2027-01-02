@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canStart, hostOf, joinLobby, normalizeName, type Member } from "../../src/server/lobby";
+import { addCpu, canStart, cpuMember, hostOf, joinLobby, normalizeName, type Member } from "../../src/server/lobby";
 
 const m = (slot: number, joinedAt = slot, token = `t${slot}`): Member => ({
   playerId: `p${slot}`, token, name: "x", slot, joinedAt, waiting: false,
@@ -40,6 +40,24 @@ describe("ロビーの決まり", () => {
     expect(canStart([m(0), m(1)], "p1", false)).toBe(false);
     expect(canStart([m(0)], "p0", false)).toBe(false);
     expect(canStart([m(0), m(1)], "p0", true)).toBe(false);
+  });
+
+  it("CPU がいれば、人が1人でもスタートできる", () => {
+    expect(canStart([m(0)], "p0", false, 1)).toBe(true);
+    expect(canStart([m(0)], "p0", false, 0)).toBe(false);
+  });
+
+  it("CPU は、人と CPU のどちらも座っていない一番小さい席に入る。4席うまっていたら入れない", () => {
+    expect(addCpu([m(0), m(2)], [])).toEqual([{ slot: 1, level: "normal" }]);
+    expect(addCpu([m(0)], [{ slot: 1, level: "hard" }])).toEqual([{ slot: 1, level: "hard" }, { slot: 2, level: "normal" }]);
+    expect(addCpu([m(0), m(1)], [{ slot: 2, level: "easy" }, { slot: 3, level: "easy" }])).toBeNull();
+  });
+
+  it("CPU の席は、あとから入る人には埋まって見える。合言葉が空なので、人が CPU として入り直すことはない", () => {
+    const cpu = cpuMember({ slot: 1, level: "hard" });
+    expect(cpu).toMatchObject({ playerId: "cpu-1", name: "CPU2", slot: 1, token: "", cpu: "hard" });
+    expect(joinLobby([m(0)], [cpu], req("a"))).toMatchObject({ rejoined: false, member: { slot: 2 } });
+    expect(joinLobby([m(0), m(2)], [cpu, cpuMember({ slot: 3, level: "easy" })], req("a"))).toEqual({ ok: false, reason: "full" });
   });
 
   it("名前は前後の空白を除き6文字まで、空なら「ななし」", () => {

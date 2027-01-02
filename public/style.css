@@ -40,6 +40,10 @@ button:disabled { opacity: 0.4; }
 .members { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 22px; }
 .members li { display: flex; align-items: center; gap: 10px; }
 .members li.off { opacity: 0.4; }
+/* CPU の強さと「はずす」、「CPU を いれる」。行の高さをふやさないように小さくする */
+.members li button { font-size: 15px; padding: 4px 12px; border-radius: 12px; background: #3a4255; color: #ffffff; }
+/* ホスト以外には、強さをふつうの文字として見せる（押せるように見えないように） */
+.members li button:disabled { opacity: 1; background: transparent; padding: 4px 0; }
 .chip { display: inline-block; width: 22px; height: 22px; border-radius: 50%; }
 .note { font-size: 18px; color: #ffd166; }
 /* 小さなボタンを横に並べる（待機画面の「アイテムの せつめい」と「へやを ぬける」など） */

@@ -5,7 +5,7 @@ import type { Bomb, Dir, Player, PlayerInput, RoundState } from "./types";
 const idxOf = (s: RoundState, x: number, y: number) => y * s.width + x;
 
 /** ふしぎな びんの状態で変わる、置いたボムが爆発するまでの時間 */
-function fuseOf(p: Player): number {
+export function fuseOf(p: Pick<Player, "curse">): number {
   if (p.curse?.kind === "quickFuse") return CONFIG.QUICK_FUSE_MS;
   if (p.curse?.kind === "slowFuse") return CONFIG.SLOW_FUSE_MS;
   return CONFIG.FUSE_MS;

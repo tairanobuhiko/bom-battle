@@ -7,7 +7,7 @@ export function ringOf(x: number, y: number, width: number, height: number): num
 }
 
 /** 次に閉じる周の閉じる時刻 */
-function closeAtMs(ring: number): number {
+export function closeAtMs(ring: number): number {
   return CONFIG.ROUND_MS + (ring - 1) * CONFIG.RING_INTERVAL_MS;
 }
 
