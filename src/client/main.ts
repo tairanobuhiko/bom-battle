@@ -4,6 +4,7 @@ import { hasRemoteBombs } from "../game/bombs";
 import type { PublicRound } from "../game/round";
 import { createAudio } from "./audio";
 import { attachControls } from "./controls";
+import { blockNativeTaps } from "./native-taps";
 import { connectRoom, isFormerMember, roomExists, type ConnStatus } from "./net";
 import { drawRound } from "./render";
 import { installOffer, isIos } from "./install";
@@ -360,6 +361,8 @@ function init(): void {
     detonate: $("detonate"),
     onDetonate: () => app.conn?.send({ t: "detonate" }),
   });
+  // 2回続けてタップしたときに、iOS が画面をずらさないようにする（#31）
+  blockNativeTaps([board, $("controls")]);
   // やられた人は、盤面のマスをタップ（PC はクリック）して、ボムを投げ込む。1回目で投げる予定のマスになり、同じマスの2回目で投げる（サーバーが決める）
   board.addEventListener("pointerdown", (e) => {
     const st = app.lastState;
