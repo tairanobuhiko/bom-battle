@@ -61,6 +61,26 @@ export const CONFIG = {
   THUNDER_SPEED_LEVEL: 2,
   /** アーマーのよろいが取れたあと、やられない時間（同じ爆風で続けてやられないように、爆風が残る時間より長くする） */
   ARMOR_GUARD_MS: 1_000,
+  /** ボスの体力（爆風に何回当たるとたおれるか）。フォートレスは「かたい」ので、いちばん多い */
+  BOSS_HP: { golem: 3, fortress: 6, crystal: 4, magma: 5 },
+  /** ボスが爆風に当たったあと、やられない時間（同じ爆風で続けて減らないように、爆風が残る時間より長くする） */
+  BOSS_GUARD_MS: 1_000,
+  /** ボスのこうげきの予告（マスが光る）の時間 */
+  BOSS_WARN_MS: 1_500,
+  /** ボスのステージを始めたときに、ボス登場の画面を出す時間。この間は盤面を動かさない */
+  BOSS_INTRO_MS: 3_000,
+  /** ゴーレムが岩を出す間かくと、1回に出す数。岩は、人から GOLEM_ROCK_NEAR〜GOLEM_ROCK_FAR マス（ななめに数えない）の床に出す */
+  GOLEM_SKILL_MS: 8_000,
+  GOLEM_ROCKS: 3,
+  GOLEM_ROCK_NEAR: 2,
+  GOLEM_ROCK_FAR: 3,
+  /** クリスタルキングがクリスタルを落とす間かくと、ささっている時間（この間にふれてもやられる） */
+  CRYSTAL_SKILL_MS: 10_000,
+  CRYSTAL_MS: 500,
+  /** マグマが床を熱くする間かくと、熱くする広さ（ボスから何マスまで。ななめに数えない）と、熱い時間 */
+  MAGMA_SKILL_MS: 8_000,
+  MAGMA_RANGE: 2,
+  MAGMA_HOT_MS: 3_000,
   NAME_MAX: 6,
 } as const;
 

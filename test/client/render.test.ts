@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { AIM, BADGE, drawRound, POISON, type BoardPen } from "../../src/client/render";
-import { ENEMY_COLORS } from "../../src/client/text";
+import { AIM, BADGE, BOSS_SCALE, BOSS_WARN, drawRound, GAUGE, HEAT, POISON, type BoardPen } from "../../src/client/render";
+import { BOSS_COLORS, ENEMY_COLORS } from "../../src/client/text";
+import { BOSS_KINDS, setupBoss } from "../../src/game/bosses";
 import { ENEMY_KINDS, setupEnemy } from "../../src/game/enemies";
 import { toPublicRound } from "../../src/game/round";
-import type { Bomb, EnemyKind, RoundState } from "../../src/game/types";
+import type { Bomb, BossKind, EnemyKind, RoundState } from "../../src/game/types";
 import { fromAscii } from "../game/helpers";
 import { points, record, spikeTips } from "./pen";
 
@@ -171,5 +172,76 @@ describe("ストーリーの敵", () => {
     const calls = drawEnemy();
     expect(linesIn(calls, 3, 3)).toBeGreaterThanOrEqual(4);
     expect(linesIn(calls, 1, 1)).toBe(0);
+  });
+});
+
+describe("ストーリーのボス", () => {
+  /** ボス（4, 3 のマス）を描く。change で、描く前の盤面を変えられる */
+  const drawBoss = (kind: BossKind = "golem", change: (s: RoundState) => void = () => {}, nowMs = 0) => {
+    const s = fromAscii(["#######", "#1....#", "#.....#", "#...2.#", "#.....#", "#######"]);
+    s.players[1].id = "enemy-0";
+    setupBoss(s.players[1], kind);
+    change(s);
+    return record((p) => drawRound(p as BoardPen, toPublicRound(s), { selfId: "p1", tilePx: T, nowMs, sinceMs: 0, colors: { p1: "#e5484d" } }));
+  };
+  type Calls = ReturnType<typeof drawBoss>;
+  const R = Math.round(T * 0.4 * BOSS_SCALE * 10) / 10;
+  const CX = 4 * T + T / 2;
+  const CY = 3 * T + T / 2;
+  const bodyAt = (calls: Calls) => calls.findIndex((c) => c.name === "arc" && (c.args as number[])[2] === R && (c.args as number[])[0] === CX);
+  const styleAt = (calls: Calls, i: number) => calls.slice(0, i).reverse().find((c) => c.name === "fillStyle=")?.args[0];
+  /** その色でぬった四角（fillRect）の引数 */
+  const rectsOf = (calls: Calls, color: string) =>
+    calls.flatMap((c, i) => (c.name === "fillRect" && styleAt(calls, i) === color ? [c.args as number[]] : []));
+
+  it("ボスは、ふつうのキャラより大きい丸（1マスからはみ出す）で、種類ごとの色で描く", () => {
+    expect(T * 0.4 * BOSS_SCALE).toBeGreaterThan(T / 2);
+    for (const kind of BOSS_KINDS) {
+      const calls = drawBoss(kind);
+      const body = bodyAt(calls);
+      expect(body, kind).toBeGreaterThanOrEqual(0);
+      expect(styleAt(calls, body), kind).toBe(BOSS_COLORS[kind]);
+    }
+    const colors = [...Object.values(BOSS_COLORS), ...Object.values(ENEMY_COLORS)];
+    expect(new Set(colors).size).toBe(colors.length);
+  });
+
+  it("頭の上に、残りの体力のゲージを描く。減った分だけ短くなる", () => {
+    const [full] = rectsOf(drawBoss("golem"), GAUGE.fill);
+    const [one] = rectsOf(drawBoss("golem", (s) => (s.players[1].boss!.hp = 1)), GAUGE.fill);
+    expect(full[1] + full[3]).toBeLessThan(CY - R);
+    expect(one[2]).toBeCloseTo(full[2] / 3, 1);
+    expect(rectsOf(drawBoss("golem", (s) => (s.players[1].boss!.hp = 0)), GAUGE.fill)).toEqual([]);
+  });
+
+  it("爆風に当たってやられない間は、点滅する（消えているときも、ゲージは出す）", () => {
+    const guarded = (nowMs: number) => drawBoss("golem", (s) => (s.players[1].boss!.guardMs = 500), nowMs);
+    const shown = [0, 100, 200, 300].map((ms) => bodyAt(guarded(ms)) >= 0);
+    expect(shown).toContain(true);
+    expect(shown).toContain(false);
+    for (const ms of [0, 100]) expect(rectsOf(guarded(ms), GAUGE.fill).length).toBe(1);
+    expect(bodyAt(drawBoss("golem", () => {}, 100))).toBeGreaterThanOrEqual(0);
+  });
+
+  it("こうげきの予告は、そのマスを種類ごとの色で光らせる（点滅する）", () => {
+    for (const kind of ["golem", "crystal", "magma"] as const) {
+      const warn = (nowMs: number) =>
+        drawBoss(kind, (s) => (s.bossAttacks = [{ x: 2, y: 2, kind, warnMs: 1000, remainingMs: 500 }]), nowMs);
+      const lit = [0, 150, 300, 450].map((ms) => rectsOf(warn(ms), BOSS_WARN[kind]).some((r) => r.join() === [2 * T, 2 * T, T, T].join()));
+      expect(lit, kind).toContain(true);
+      expect(lit, kind).toContain(false);
+    }
+    expect(new Set(Object.values(BOSS_WARN)).size).toBe(Object.keys(BOSS_WARN).length);
+  });
+
+  it("始まったこうげきは、マグマは熱い色でぬり、クリスタルはマスの中にとがった形を描く", () => {
+    const hit = (kind: "crystal" | "magma", warnMs: number) =>
+      drawBoss(kind, (s) => (s.bossAttacks = [{ x: 2, y: 2, kind, warnMs, remainingMs: 500 }]));
+    const inTile = (calls: Calls) =>
+      calls.filter((c) => (c.name === "moveTo" || c.name === "lineTo") && (c.args as number[])[0] >= 2 * T && (c.args as number[])[0] <= 3 * T && (c.args as number[])[1] >= 2 * T && (c.args as number[])[1] <= 3 * T).length;
+    expect(rectsOf(hit("magma", 0), HEAT.fill).some((r) => r.join() === [2 * T, 2 * T, T, T].join())).toBe(true);
+    expect(rectsOf(hit("magma", 1000), HEAT.fill)).toEqual([]);
+    expect(inTile(hit("crystal", 0))).toBeGreaterThan(0);
+    expect(inTile(hit("crystal", 1000))).toBe(0);
   });
 });

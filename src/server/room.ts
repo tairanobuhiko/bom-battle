@@ -4,7 +4,7 @@ import { createMatch, removeFromMatch, tickMatch, type MatchState } from "../gam
 import { mulberry32 } from "../game/rng";
 import { retirePlayer, toPublicRound } from "../game/round";
 import { isStageChoice, type StageChoice } from "../game/stages";
-import { createStory, enemyId, isStoryStage, STORY_STAGES, tickStory, type StoryState } from "../game/story";
+import { createStory, enemyId, foeLevels, isStoryStage, STORY_STAGES, tickStory, type StoryState } from "../game/story";
 import type { Dir, PlayerInput, RoundState } from "../game/types";
 import { CONFIG } from "../shared/config";
 import type { ClientMessage, LobbyMember, RoomMode, ServerMessage } from "../shared/protocol";
@@ -249,7 +249,7 @@ export class Room extends DurableObject<Env> {
     }
     const stage = this.storyStage();
     const humans = joined.map((s) => ({ ...s.member, waiting: false })).sort((a, b) => a.slot - b.slot);
-    const enemies: Member[] = STORY_STAGES[stage].enemies.map(({ level }, i) => ({
+    const enemies: Member[] = foeLevels(STORY_STAGES[stage]).map((level, i) => ({
       playerId: enemyId(i),
       token: "",
       name: "",
@@ -387,9 +387,11 @@ export class Room extends DurableObject<Env> {
       t: "state",
       round: toPublicRound(story.round),
       scores: {},
-      phase: story.phase === "playing" ? "playing" : "roundResult",
+      // ボス登場の画面の間も、ゲーム画面は出しておく（盤面は動かない）
+      phase: story.phase === "result" ? "roundResult" : "playing",
     });
     for (const e of events) {
+      if (e.type === "intro") this.sendToParticipants({ t: "bossIntro", boss: e.boss });
       if (e.type === "end") this.sendToParticipants({ t: "storyEnd", stage: story.stage, cleared: e.cleared });
       if (e.type === "done") {
         if (story.cleared) this.ctx.storage.kv.put(STORY_STAGE_KEY, Math.min(story.stage + 1, STORY_STAGES.length - 1));

@@ -10,11 +10,11 @@ import { drawRound } from "./render";
 import { installOffer, isIos } from "./install";
 import {
   currentScreen, fillTexts, openItemGuide, readNameForm, renderHud, renderLobby, renderMatchResult, renderStoryHud, showMessage,
-  showNameScreen, showOverlay, showScreen,
+  showBossIntro, showNameScreen, showOverlay, showScreen,
 } from "./screens";
 import { confettiDone, confettiFor, drawConfetti, type Piece } from "./confetti";
 import { bgmFor, jingleForRoundEnd, jingleForStoryEnd, joinSounds, stateSounds, tapSound } from "./sound-events";
-import { enemiesLeft, eraseStory, readCleared, recordClear, storyStageToSend } from "./story-view";
+import { bossHearts, enemiesLeft, eraseStory, readCleared, recordClear, storyStageToSend } from "./story-view";
 import { championText, curseText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
 import { curseHint } from "./curse";
 import { startAnalytics, type AnalyticsEnv } from "./analytics";
@@ -59,6 +59,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const members = (): LobbyMember[] => app.lobby?.members ?? [];
 const names = () => Object.fromEntries(members().map((m) => [m.playerId, m.name]));
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+let bossIntroTimer: ReturnType<typeof setTimeout> | undefined;
 let controls: ReturnType<typeof attachControls> | null = null;
 /** ストーリーの部屋を作った直後。最初の待機画面で、このスマホの記録に合わせたステージを選ぶ */
 let storyFresh = false;
@@ -239,7 +240,7 @@ function onMessage(m: ServerMessage): void {
         resizeBoard();
         void keepAwake(true);
       }
-      if (app.lobby?.mode === "story") renderStoryHud(enemiesLeft(m.round), m.round.elapsedMs);
+      if (app.lobby?.mode === "story") renderStoryHud(enemiesLeft(m.round), m.round.elapsedMs, bossHearts(m.round));
       else renderHud(members(), m.scores, m.round.elapsedMs);
       return;
     case "roundEnd":
@@ -263,6 +264,12 @@ function onMessage(m: ServerMessage): void {
       startConfetti(m.championId, m.scores);
       // 1試合に1回だけ数えるため、ホストのスマホからだけ送る
       if (app.lobby?.hostId === app.selfId) track("match_end");
+      return;
+    case "bossIntro":
+      // ボスのステージを始めた。登場の画面を出している間は、部屋のサーバーも盤面を動かさない
+      showBossIntro(m.boss);
+      clearTimeout(bossIntroTimer);
+      bossIntroTimer = setTimeout(() => showBossIntro(null), CONFIG.BOSS_INTRO_MS);
       return;
     case "storyEnd":
       // ストーリーのステージが終わった。クリアしたら、このスマホに記録する（遊んでいた人だけに届く）

@@ -4,7 +4,7 @@ import { pickCurse, updateCurses } from "./curses";
 import { currentTile, stepMovement } from "./movement";
 import { closeDueRings, warningRing } from "./rings";
 import { scatterItems } from "./scatter";
-import type { PlayerInput, RoundState } from "./types";
+import type { Player, PlayerInput, RoundState } from "./types";
 
 export type PublicRound = Omit<RoundState, "hiddenItems"> & { warningRing: number | null };
 
@@ -40,12 +40,32 @@ function pickupItems(s: RoundState, rng: () => number): void {
   }
 }
 
+/**
+ * やられたことにする（爆風、せまってきた壁、ストーリーのボスのこうげき）。
+ * ふしぎな びんの状態を消し、リモコンボムは時間で爆発するように戻し、取ったアイテムを床に散らばらせる
+ */
+export function knockOutPlayer(s: RoundState, p: Player, rng: () => number): void {
+  p.alive = false;
+  p.curse = null;
+  releaseRemoteBombs(s, p.id);
+  scatterItems(s, p, rng);
+}
+
 function knockOut(s: RoundState, rng: () => number): void {
   for (const p of s.players) {
     if (!p.alive) continue;
     const { x, y } = currentTile(p);
     const onBlast = s.blasts.some((b) => b.x === x && b.y === y);
     const onWall = s.tiles[y * s.width + x] === "wall";
+    // ストーリーのボス: 爆風に当たると体力が1減り、少しの間は爆風でやられない。体力が0になるとやられる（壁では、すぐやられる）
+    if (onBlast && !onWall && p.boss) {
+      if (p.boss.guardMs > 0) continue;
+      p.boss.hp -= 1;
+      if (p.boss.hp > 0) {
+        p.boss.guardMs = CONFIG.BOSS_GUARD_MS;
+        continue;
+      }
+    }
     // ストーリーのアーマー: 爆風には、よろいで1回たえる。よろいが取れたあとの少しの間も、爆風ではやられない（壁ではやられる）
     if (onBlast && !onWall && p.enemy) {
       if (p.enemy.guardMs > 0) continue;
@@ -55,12 +75,7 @@ function knockOut(s: RoundState, rng: () => number): void {
         continue;
       }
     }
-    if (onBlast || onWall) {
-      p.alive = false;
-      p.curse = null;
-      releaseRemoteBombs(s, p.id);
-      scatterItems(s, p, rng);
-    }
+    if (onBlast || onWall) knockOutPlayer(s, p, rng);
   }
 }
 

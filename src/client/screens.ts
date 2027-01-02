@@ -1,7 +1,7 @@
 import QRCode from "qrcode";
 import type { LobbyMember, ServerMessage } from "../shared/protocol";
 import { CONFIG, SLOT_NAMES } from "../shared/config";
-import { enemiesLeftText, hudTimer, SLOT_COLORS, TEXT } from "./text";
+import { BOSS_TEXT, enemiesLeftText, hudTimer, SLOT_COLORS, TEXT } from "./text";
 import { drawCurseBadge, drawItemIcon, type Pen } from "./icons";
 import { enemyGuide, itemGuide } from "./items-guide";
 import { drawEnemyIcon } from "./render";
@@ -11,7 +11,7 @@ import { cpuAddButton, cpuControls, type CpuActions } from "./cpu-view";
 import { storyStageButtons } from "./story-view";
 import type { StageChoice } from "../game/stages";
 import { ISLANDS, STORY_STAGES } from "../game/story";
-import type { Curse } from "../game/types";
+import type { BossKind, Curse } from "../game/types";
 
 export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -191,12 +191,30 @@ export function renderHud(members: LobbyMember[], scores: Record<string, number>
   $("hud-timer").textContent = hudTimer(elapsedMs);
 }
 
-/** ストーリーのゲーム画面の上: 残りの敵の数と、残り時間 */
-export function renderStoryHud(enemies: number, elapsedMs: number): void {
+/** ストーリーのゲーム画面の上: 残りの敵の数（ボスのステージは「ボス」と、体力のハート）と、残り時間 */
+export function renderStoryHud(enemies: number, elapsedMs: number, hearts: boolean[] | null): void {
   const span = document.createElement("span");
-  span.textContent = enemiesLeftText(enemies);
+  if (hearts) {
+    span.textContent = `${TEXT.boss} `;
+    for (const full of hearts) {
+      const heart = document.createElement("span");
+      heart.className = full ? "heart" : "heart lost";
+      heart.textContent = "\u2665";
+      span.append(heart);
+    }
+  } else {
+    span.textContent = enemiesLeftText(enemies);
+  }
   $("hud-scores").replaceChildren(span);
   $("hud-timer").textContent = hudTimer(elapsedMs);
+}
+
+/** ボス登場の画面。用意した絵を背景に、名前と一言を重ねる。null で消す */
+export function showBossIntro(kind: BossKind | null): void {
+  $("boss-intro").hidden = kind === null;
+  if (kind === null) return;
+  $("boss-intro-name").textContent = `${BOSS_TEXT[kind].name} ${TEXT.bossAppear}`;
+  $("boss-intro-text").textContent = BOSS_TEXT[kind].text;
 }
 
 export function renderMatchResult(title: string, members: LobbyMember[], scores: Record<string, number>): void {

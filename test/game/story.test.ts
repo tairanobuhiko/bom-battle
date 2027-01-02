@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { CPU_LEVELS, cpuInput, newCpuMemory, type CpuMemory } from "../../src/game/cpu";
+import { BOSS_KINDS } from "../../src/game/bosses";
 import { ENEMY_KINDS } from "../../src/game/enemies";
 import { mulberry32 } from "../../src/game/rng";
-import { createStory, enemyId, isEnemyId, isStoryStage, STORY_STAGES, storyOutcome, tickStory, type StoryState } from "../../src/game/story";
+import { createStory, enemyId, foeLevels, isEnemyId, isStoryStage, ISLANDS, STORY_STAGES, storyOutcome, tickStory, type StoryState } from "../../src/game/story";
 import { STAGE_IDS } from "../../src/game/stages";
 import type { PlayerInput, RoundState } from "../../src/game/types";
 import { CONFIG } from "../../src/shared/config";
@@ -10,6 +11,7 @@ import { CONFIG } from "../../src/shared/config";
 const W = CONFIG.BOARD_W;
 const H = CONFIG.BOARD_H;
 const idle = (): PlayerInput => ({ dir: null, bomb: false, detonate: false, throwAt: null });
+const ticks = (ms: number) => Math.round(ms / CONFIG.TICK_MS);
 const at = (s: RoundState, id: string) => {
   const p = s.players.find((q) => q.id === id)!;
   return { x: p.x, y: p.y };
@@ -36,8 +38,9 @@ function near(s: RoundState, x: number, y: number): number[] {
 
 describe("ストーリーのステージ", () => {
   it("森の島に、ふつうのステージが3つある。どれも今の盤面の作り方を使い、敵は1〜3人", () => {
-    expect(STORY_STAGES).toHaveLength(3);
-    for (const st of STORY_STAGES) {
+    const normal = STORY_STAGES.filter((st) => !st.boss);
+    expect(normal).toHaveLength(3);
+    for (const st of normal) {
       expect(st.island).toBe("forest");
       expect(STAGE_IDS).toContain(st.board);
       expect(st.enemies.length).toBeGreaterThanOrEqual(1);
@@ -57,14 +60,90 @@ describe("ストーリーのステージ", () => {
     expect(kinds.flat().every((k) => k === "basic" || k === "poison")).toBe(true);
   });
 
+  it("森の島の4つめ（1-4）は、ボスのエンシェントゴーレムだけが出る", () => {
+    expect(STORY_STAGES).toHaveLength(4);
+    expect(STORY_STAGES[3]).toMatchObject({ island: "forest", enemies: [], boss: { kind: "golem" } });
+    expect(CPU_LEVELS).toContain(STORY_STAGES[3].boss!.level);
+    expect(STAGE_IDS).toContain(STORY_STAGES[3].board);
+  });
+
+  it("ボスは、島の最後のステージにだけ、1体出る。ボスのステージのほかの敵は2人まで（まん中はボスが使う）", () => {
+    for (const island of ISLANDS) {
+      const mine = STORY_STAGES.filter((st) => st.island === island);
+      expect(mine.map((st) => !!st.boss), island).toEqual(mine.map((_, i) => i === mine.length - 1));
+    }
+    for (const st of STORY_STAGES.filter((x) => x.boss)) {
+      expect(BOSS_KINDS).toContain(st.boss!.kind);
+      expect(st.enemies.length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("ステージの敵の強さは、ふつうの敵の順に並べ、ボスがいれば最後に足す（敵の id の順と同じ）", () => {
+    expect(foeLevels(STORY_STAGES[0])).toEqual(STORY_STAGES[0].enemies.map((e) => e.level));
+    expect(foeLevels(STORY_STAGES[3])).toEqual([STORY_STAGES[3].boss!.level]);
+  });
+
   it("ステージの番号として使えるのは、0 から ステージの数 - 1 までの整数だけ", () => {
-    expect([0, 1, 2].map(isStoryStage)).toEqual([true, true, true]);
-    expect([-1, 3, 1.5, "1", null].map(isStoryStage)).toEqual([false, false, false, false, false]);
+    const n = STORY_STAGES.length;
+    expect([0, 1, n - 1].map(isStoryStage)).toEqual([true, true, true]);
+    expect([-1, n, 1.5, "1", null].map(isStoryStage)).toEqual([false, false, false, false, false]);
   });
 
   it("敵の id は enemy- で始まり、人や CPU と対戦する（#34）の CPU と見分けられる", () => {
     expect(enemyId(0)).toBe("enemy-0");
     expect([isEnemyId("enemy-2"), isEnemyId("cpu-1"), isEnemyId("3f2a")]).toEqual([true, false, false]);
+  });
+});
+
+describe("ボスのステージ", () => {
+  const BOSS = STORY_STAGES.findIndex((st) => st.boss);
+  /** 登場の画面が終わるまで進める */
+  const skipIntro = (s: StoryState) => {
+    for (let i = 0; i < ticks(CONFIG.BOSS_INTRO_MS); i++) tickStory(s, { あき: idle() }, mulberry32(3));
+  };
+
+  it("ボスは盤面のまん中から始まり、決めた体力を持つ。ふつうの敵の特徴はつかない", () => {
+    const s = createStory(BOSS, ["あき"], mulberry32(1));
+    expect(s.round.players.map((p) => p.id)).toEqual(["あき", "enemy-0"]);
+    const boss = s.round.players[1];
+    expect(at(s.round, "enemy-0")).toEqual({ x: (W - 1) / 2, y: (H - 1) / 2 });
+    expect(boss.boss).toMatchObject({ kind: "golem", hp: CONFIG.BOSS_HP.golem, maxHp: CONFIG.BOSS_HP.golem });
+    expect(boss.enemy).toBeUndefined();
+  });
+
+  it("始めてから登場の画面の間は、盤面を動かさない（押しても動かない）。最初の更新で、ボスの登場を知らせる", () => {
+    const s = createStory(BOSS, ["あき"], mulberry32(1));
+    expect(s.phase).toBe("intro");
+    const start = at(s.round, "あき");
+    const right = { ...idle(), dir: "right" as const };
+    expect(tickStory(s, { あき: right }, mulberry32(2))).toEqual([{ type: "intro", boss: "golem" }]);
+    for (let i = 1; i < ticks(CONFIG.BOSS_INTRO_MS); i++) expect(tickStory(s, { あき: right }, mulberry32(2))).toEqual([]);
+    expect(s.phase).toBe("playing");
+    expect(s.round.elapsedMs).toBe(0);
+    expect(at(s.round, "あき")).toEqual(start);
+    tickStory(s, { あき: right }, mulberry32(2));
+    expect(s.round.elapsedMs).toBe(CONFIG.TICK_MS);
+  });
+
+  it("ふつうのステージには、登場の画面がない（すぐに盤面が動く）", () => {
+    const s = createStory(0, ["あき"], mulberry32(1));
+    expect(s.phase).toBe("playing");
+    expect(tickStory(s, { あき: idle() }, mulberry32(2))).toEqual([]);
+    expect(s.round.elapsedMs).toBe(CONFIG.TICK_MS);
+  });
+
+  it("ストーリーの更新では、ボスのこうげきも進む（ゴーレムが岩の予告を出す）", () => {
+    const s = createStory(BOSS, ["あき"], mulberry32(1));
+    skipIntro(s);
+    for (let i = 0; i < ticks(CONFIG.GOLEM_SKILL_MS); i++) tickStory(s, { あき: idle() }, mulberry32(3));
+    expect(s.round.bossAttacks?.filter((a) => a.kind === "golem")).toHaveLength(CONFIG.GOLEM_ROCKS);
+  });
+
+  it("ボスをたおすとクリア", () => {
+    const s = createStory(BOSS, ["あき"], mulberry32(1));
+    skipIntro(s);
+    s.round.players[1].alive = false;
+    expect(tickStory(s, { あき: idle() }, mulberry32(2))).toEqual([{ type: "end", cleared: true }]);
   });
 });
 
@@ -201,8 +280,8 @@ describe("遊んでみる（CPU に人の代わりをさせる）", () => {
     const enemies = new Set(s.round.players.filter((p) => isEnemyId(p.id)).map((p) => p.id));
     const humans = new Set(["あき"]);
     const mem: Record<string, CpuMemory> = Object.fromEntries(s.round.players.map((p) => [p.id, newCpuMemory()]));
-    const levels = Object.fromEntries(STORY_STAGES[stage].enemies.map((e, i) => [enemyId(i), e.level]));
-    for (let t = 0; t < CONFIG.DRAW_MS / CONFIG.TICK_MS + 10; t++) {
+    const levels = Object.fromEntries(foeLevels(STORY_STAGES[stage]).map((level, i) => [enemyId(i), level]));
+    for (let t = 0; t < (CONFIG.BOSS_INTRO_MS + CONFIG.DRAW_MS) / CONFIG.TICK_MS + 10; t++) {
       const inputs: Record<string, PlayerInput> = {};
       for (const p of s.round.players) {
         inputs[p.id] = enemies.has(p.id)

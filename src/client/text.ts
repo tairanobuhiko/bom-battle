@@ -2,7 +2,7 @@
 import type { CpuLevel } from "../game/cpu";
 import type { StageChoice } from "../game/stages";
 import type { IslandId } from "../game/story";
-import type { EnemyKind } from "../game/types";
+import type { BossKind, EnemyKind } from "../game/types";
 import type { Curse, ItemKind, RoundResult } from "../game/types";
 import type { Rarity } from "./items-guide";
 import { CONFIG } from "../shared/config";
@@ -29,6 +29,14 @@ const ENEMY_TEXT: Record<EnemyKind, { name: string; text: string }> = {
   thunder: { name: "サンダー", text: "あしが はやい" },
   ice: { name: "アイス", text: "ぶつかると こうなる" },
   armor: { name: "アーマー", text: "ばくふうに 1かい たえる" },
+};
+
+/** ストーリーのボスの名前と、登場の画面に出す一言（用意した絵の名前と特徴の案に合わせる） */
+export const BOSS_TEXT: Record<BossKind, { name: string; text: string }> = {
+  golem: { name: "エンシェントゴーレム", text: "いわを だして みちを ふさぐ" },
+  fortress: { name: "アイアンフォートレス", text: "とても かたい" },
+  crystal: { name: "クリスタルキング", text: "たてと よこに クリスタルを おとす" },
+  magma: { name: "マグマ", text: "まわりの ゆかを あつく する" },
 };
 
 /** 待機画面のアイテムの説明。小学生が読めるように、漢字を使わず短くする。アイテムを足したら、ここに書かないと型チェックで分かる */
@@ -115,6 +123,8 @@ export const TEXT = {
   enemies: ENEMY_TEXT,
   guideEnemies: "てき",
   guideItems: "アイテム",
+  boss: "ボス",
+  bossAppear: "が あらわれた！",
 } as const;
 
 /** slot 0〜3 の色（あか、あお、きいろ、みどり） */
@@ -127,6 +137,14 @@ export const ENEMY_COLORS: Record<EnemyKind, string> = {
   thunder: "#f0ad1c",
   ice: "#3cc6e0",
   armor: "#8e949c",
+};
+
+/** ストーリーのボスの体の色。用意した絵の色に合わせ、敵の色とも見分けられるようにする */
+export const BOSS_COLORS: Record<BossKind, string> = {
+  golem: "#6f8f4e",
+  fortress: "#3e5c8f",
+  crystal: "#5e2d91",
+  magma: "#6b2a22",
 };
 
 /** 秒を切り上げて「分:秒」 */
