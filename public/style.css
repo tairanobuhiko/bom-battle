@@ -53,6 +53,13 @@ body:has(#screen-name:not([hidden]), #screen-lobby:not([hidden]), #screen-result
 #screen-lobby > :last-child { margin-bottom: auto; }
 #screen-lobby .row-buttons { gap: 10px; }
 #screen-lobby .row-buttons button { font-size: 16px; padding: 8px 14px; }
+/* 待機画面のステージのボタン。選んであるものを黄色にする。ホスト以外は押せないが、選んであるものは薄くしない */
+#stage-choices { align-items: center; }
+#stage-choices button { background: #3a4255; color: #ffffff; }
+#stage-choices button.selected { background: #ffd166; color: #1f2430; }
+#stage-choices button.selected:disabled { opacity: 1; }
+/* 待機画面のほかの小さなボタンより少しだけ小さくして、幅 360px でも2行に収める */
+#screen-lobby #stage-choices button { font-size: 15px; padding: 8px 10px; }
 /* 部屋番号の字の上下の余白を詰める（背の低いスマホでも、4人いるときにスタートボタンまで見えるように） */
 #lobby-code { line-height: 1; }
 

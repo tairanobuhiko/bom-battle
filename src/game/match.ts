@@ -3,10 +3,13 @@ import { releaseRemoteBombs } from "./bombs";
 import { createRound } from "./board";
 import { tickRound } from "./round";
 import { scatterItems } from "./scatter";
+import { pickStage, type StageChoice } from "./stages";
 import type { PlayerInput, RoundResult, RoundState } from "./types";
 
 export interface MatchState {
   playerIds: string[];
+  /** ホストが待機画面で選んだステージ */
+  stage: StageChoice;
   scores: Record<string, number>;
   round: RoundState;
   roundNo: number;
@@ -19,11 +22,13 @@ export type MatchEvent =
   | { type: "roundEnd"; result: RoundResult; scores: Record<string, number> }
   | { type: "matchEnd"; championId: string; scores: Record<string, number> };
 
-export function createMatch(playerIds: string[], rng: () => number): MatchState {
+/** 試合を作る。ステージは、どのラウンドも stage で作る（おまかせなら、ラウンドごとに選ぶ） */
+export function createMatch(playerIds: string[], rng: () => number, stage: StageChoice = "normal"): MatchState {
   return {
     playerIds,
+    stage,
     scores: Object.fromEntries(playerIds.map((id) => [id, 0])),
-    round: createRound(playerIds, rng),
+    round: createRound(playerIds, rng, pickStage(stage, rng)),
     roundNo: 1,
     phase: "playing",
     resultMs: 0,
@@ -38,7 +43,7 @@ export function tickMatch(m: MatchState, inputs: Record<string, PlayerInput>, rn
     // 結果を出している間はラウンドを進めない
     m.resultMs += CONFIG.TICK_MS;
     if (m.resultMs >= CONFIG.ROUND_RESULT_MS) {
-      m.round = createRound(m.playerIds, rng);
+      m.round = createRound(m.playerIds, rng, pickStage(m.stage, rng));
       m.roundNo += 1;
       m.phase = "playing";
       m.resultMs = 0;

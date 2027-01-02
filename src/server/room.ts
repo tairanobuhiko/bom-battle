@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { createMatch, removeFromMatch, tickMatch, type MatchState } from "../game/match";
 import { mulberry32 } from "../game/rng";
 import { toPublicRound } from "../game/round";
+import { isStageChoice, type StageChoice } from "../game/stages";
 import type { Dir, PlayerInput } from "../game/types";
 import { CONFIG } from "../shared/config";
 import type { ClientMessage, LobbyMember, ServerMessage } from "../shared/protocol";
@@ -16,6 +17,9 @@ interface Attachment {
 
 const DIRS: readonly (Dir | null)[] = ["up", "down", "left", "right", null];
 const WS_PATH = /^\/api\/rooms\/(\d{4})\/ws$/;
+
+/** 選んだステージを保存する名前 */
+const STAGE_KEY = "stage";
 
 /** 部屋サーバー。部屋番号ごとに1つ動き、当たり判定と勝ち負けをすべて決める */
 export class Room extends DurableObject<Env> {
@@ -63,6 +67,8 @@ export class Room extends DurableObject<Env> {
         return this.onJoin(ws, msg);
       case "start":
         return this.onStart(ws);
+      case "stage":
+        return this.onStage(ws, msg.stage);
       case "input":
         return this.onInput(ws, msg.dir, false);
       case "bomb":
@@ -122,6 +128,8 @@ export class Room extends DurableObject<Env> {
       ws.close(4001, "full");
       return;
     }
+    // 部屋を作った人が入ったとき（ほかに誰もいない）は、前にこの番号を使ったときのステージを消す
+    if (others.length === 0) this.ctx.storage.kv.delete(STAGE_KEY);
     ws.serializeAttachment({ code: att.code, member: result.member } satisfies Attachment);
     this.send(ws, { t: "welcome", playerId: result.member.playerId });
     this.broadcastLobby();
@@ -180,9 +188,23 @@ export class Room extends DurableObject<Env> {
     this.match = createMatch(
       this.participants.map((p) => p.playerId),
       this.rng,
+      this.stage(),
     );
     this.timer = setInterval(() => this.tick(), CONFIG.TICK_MS);
     this.broadcastLobby();
+  }
+
+  /** ホストだけが、試合をしていない間に選べる。部屋のサーバーが眠っても消えないように、保存に書く */
+  private onStage(ws: WebSocket, stage: StageChoice): void {
+    const me = attachmentOf(ws)?.member;
+    if (!me || this.match || hostOf(this.joined().map((s) => s.member)) !== me.playerId) return;
+    this.ctx.storage.kv.put(STAGE_KEY, stage);
+    this.broadcastLobby();
+  }
+
+  /** 選んであるステージ。選んでいなければ、いつもの */
+  private stage(): StageChoice {
+    return this.ctx.storage.kv.get<StageChoice>(STAGE_KEY) ?? "normal";
   }
 
   private onInput(ws: WebSocket, dir: Dir | null | undefined, bomb: boolean, detonate = false): void {
@@ -267,7 +289,7 @@ export class Room extends DurableObject<Env> {
       ...connected.map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: true, waiting: m.waiting })),
       ...this.reservedFrom(connected).map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: false, waiting: false })),
     ].sort((a, b) => a.slot - b.slot);
-    const msg: ServerMessage = { t: "lobby", code: joined[0].code, hostId: hostOf(connected), members, playing: this.match !== null };
+    const msg: ServerMessage = { t: "lobby", code: joined[0].code, hostId: hostOf(connected), members, playing: this.match !== null, stage: this.stage() };
     for (const s of joined) this.send(s.ws, msg);
   }
 
@@ -325,6 +347,8 @@ function parseMessage(raw: string | ArrayBuffer): ClientMessage | null {
       return isCoord(m.x, CONFIG.BOARD_W) && isCoord(m.y, CONFIG.BOARD_H) ? { t: "throw", x: m.x, y: m.y } : null;
     case "start":
       return { t: "start" };
+    case "stage":
+      return isStageChoice(m.stage) ? { t: "stage", stage: m.stage } : null;
     case "leave":
       return { t: "leave" };
     default:

@@ -261,3 +261,67 @@ describe("部屋を抜ける（leave）", () => {
     await a.next(isLobby((l) => l.members.some((m) => m.playerId === cid && !m.connected)));
   });
 });
+
+describe("ステージを選ぶ（stage）", () => {
+  const lastLobby = (s: { messages: ServerMessage[] }) => s.messages.filter((m): m is Lobby => m.t === "lobby").at(-1)!;
+  const savedStage = (code: string) =>
+    runInDurableObject(roomStub(code), (_room: Room, state: DurableObjectState) => state.storage.kv.get("stage"));
+
+  it("部屋を作ったときは、いつもの", async () => {
+    const { a } = await twoPlayers("1026");
+    await a.next(isLobby((l) => l.members.length === 2));
+    expect(lastLobby(a).stage).toBe("normal");
+  });
+
+  it("ホストが選ぶと、全員の待機画面に届き、部屋のサーバーの保存にも残る（眠っても消えない）", async () => {
+    const { a, b } = await twoPlayers("1027");
+    a.send({ t: "stage", stage: "open" });
+    await b.next(isLobby((l) => l.stage === "open"));
+    expect(await savedStage("1027")).toBe("open");
+  });
+
+  it("ホスト以外が選んでも、変わらない", async () => {
+    const { a, b } = await twoPlayers("1028");
+    b.send({ t: "stage", stage: "max" });
+    await sleep(300);
+    expect(lastLobby(a).stage).toBe("normal");
+  });
+
+  it("知らないステージには bad_message を返す", async () => {
+    const { a } = await twoPlayers("1029");
+    a.send(JSON.stringify({ t: "stage", stage: "moon" }));
+    expect(await a.next((m) => m.t === "error")).toEqual({ t: "error", reason: "bad_message" });
+  });
+
+  it("試合中は変えられない", async () => {
+    const { a, b } = await twoPlayers("1030");
+    a.send({ t: "start" });
+    await b.next(isState());
+    a.send({ t: "stage", stage: "hard" });
+    await sleep(300);
+    expect(lastLobby(b).stage).toBe("normal");
+    expect(await savedStage("1030")).toBeUndefined();
+  });
+
+  it("スタートすると、選んだステージで試合が始まる", async () => {
+    const { a, b } = await twoPlayers("1031");
+    a.send({ t: "stage", stage: "max" });
+    await b.next(isLobby((l) => l.stage === "max"));
+    a.send({ t: "start" });
+    const s = (await b.next(isState())) as State;
+    expect(s.round.players.map((p) => p.fire)).toEqual([CONFIG.MAX_FIRE, CONFIG.MAX_FIRE]);
+  });
+
+  it("全員が抜けたあとに同じ番号で部屋を作り直すと、いつものに戻る", async () => {
+    const { a, b } = await twoPlayers("1032");
+    a.send({ t: "stage", stage: "open" });
+    await b.next(isLobby((l) => l.stage === "open"));
+    a.close();
+    b.close();
+    await sleep(200);
+    const again = await openSocket("1032", { create: true });
+    await join(again, "td", "しの");
+    await again.next(isLobby(() => true));
+    expect(lastLobby(again).stage).toBe("normal");
+  });
+});

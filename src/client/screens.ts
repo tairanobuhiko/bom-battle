@@ -5,6 +5,8 @@ import { hudTimer, SLOT_COLORS, TEXT } from "./text";
 import { drawCurseBadge, drawItemIcon, type Pen } from "./icons";
 import { itemGuide } from "./items-guide";
 import { soundButtonShown } from "./sound-events";
+import { stageButtons } from "./stage-view";
+import type { StageChoice } from "../game/stages";
 
 export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -73,7 +75,7 @@ function memberItem(m: LobbyMember, extra = ""): HTMLLIElement {
 }
 
 let qrFor = "";
-export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void): void {
+export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void, onStage: (stage: StageChoice) => void): void {
   $("lobby-code").textContent = l.code;
   const url = `${location.origin}/r/${l.code}`;
   if (qrFor !== url) {
@@ -89,6 +91,24 @@ export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void
   start.hidden = l.hostId !== selfId;
   start.disabled = l.playing || l.members.filter((m) => m.connected).length < 2;
   start.onclick = onStart;
+
+  // 「ステージ」の文字は、ボタンの並びの先頭に置く（見出しの行を足すと、4人いるときに背の低いスマホで下がはみ出す）
+  const label = document.createElement("span");
+  label.className = "label";
+  label.textContent = TEXT.stageLabel;
+  $("stage-choices").replaceChildren(
+    label,
+    ...stageButtons(l, selfId).map((b) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = b.label;
+      btn.disabled = b.disabled;
+      btn.classList.toggle("selected", b.selected);
+      btn.setAttribute("aria-pressed", String(b.selected));
+      btn.onclick = () => onStage(b.stage);
+      return btn;
+    }),
+  );
 }
 
 export function renderHud(members: LobbyMember[], scores: Record<string, number>, elapsedMs: number): void {
