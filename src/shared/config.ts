@@ -51,6 +51,16 @@ export const CONFIG = {
   MAX_PLAYERS: 4,
   /** ストーリーの部屋に入れる人の数（1人でも遊べる） */
   STORY_MAX_PLAYERS: 2,
+  /** ポイズンの毒の床が、爆風が消えてから残る時間 */
+  POISON_FLOOR_MS: 3_000,
+  /** 毒の床にふれた人が、ボムを置けない時間 */
+  POISON_CURSE_MS: 5_000,
+  /** アイスにぶつかった人の、足が遅くなる時間（速さは SLOW_FEET_MOVE_MS） */
+  ICE_SLOW_MS: 5_000,
+  /** サンダーの、はじめの速さの段階（くつ2つぶん。人は 0 から始める） */
+  THUNDER_SPEED_LEVEL: 2,
+  /** アーマーのよろいが取れたあと、やられない時間（同じ爆風で続けてやられないように、爆風が残る時間より長くする） */
+  ARMOR_GUARD_MS: 1_000,
   NAME_MAX: 6,
 } as const;
 

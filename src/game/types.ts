@@ -9,6 +9,9 @@ export type ItemKind =
  */
 export type Curse = "bombRush" | "noBomb" | "quickFuse" | "slowFuse" | "slowFeet" | "fastFeet";
 
+/** ストーリーの敵の種類。ふつう、ポイズン（毒の床を残す）、サンダー（足が速い）、アイス（ぶつかると足が遅くなる）、アーマー（爆風に1回たえる） */
+export type EnemyKind = "basic" | "poison" | "thunder" | "ice" | "armor";
+
 export interface Player {
   id: string;
   slot: number;
@@ -43,6 +46,11 @@ export interface Player {
   aim: { x: number; y: number } | null;
   /** ふしぎな びんの状態と、残り時間。全員の画面で、頭の上に絵を出す */
   curse: { kind: Curse; remainingMs: number } | null;
+  /**
+   * ストーリーの敵だけが持つ。armor はアーマーのよろいが残っているか、guardMs はよろいが取れたあとの、やられない残り時間。
+   * バトルの人と CPU は持たない
+   */
+  enemy?: { kind: EnemyKind; armor: boolean; guardMs: number };
 }
 
 export interface Bomb {
@@ -57,6 +65,8 @@ export interface Bomb {
   remote?: boolean;
   /** やられた人が投げ込んだボム。これが盤面にある間は、その人は次を投げ込めない */
   thrown?: boolean;
+  /** ストーリーのポイズンが置いたボム。爆風のあとに毒の床を残す */
+  poison?: boolean;
   /** キックで滑っている途中。progressMs は、次のマスへ向かって進んだ時間 */
   slide?: { dir: Dir; progressMs: number };
   /**
@@ -70,6 +80,8 @@ export interface Blast {
   x: number;
   y: number;
   remainingMs: number;
+  /** ポイズンのボムの爆風。消えたあとに毒の床を残す */
+  poison?: boolean;
 }
 
 export interface Item {
@@ -94,6 +106,8 @@ export interface RoundState {
   elapsedMs: number;
   ringsClosed: number;
   result: RoundResult | null;
+  /** ストーリーで、ポイズンの爆風のあとに残る毒の床。バトルでは使わない */
+  poisonFloors?: { x: number; y: number; remainingMs: number }[];
 }
 
 /** 入力の出どころ（スマホか、将来の CPU か）は区別しない */

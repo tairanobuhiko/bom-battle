@@ -89,6 +89,8 @@ button.stay { background: #ffd166; }
 .item-meta { font-size: 14px; color: #aab2c2; }
 .item-bad { color: #ff8fa3; font-weight: bold; }
 .curse-list { grid-column: 2; display: flex; flex-direction: column; gap: 4px; }
+/* ストーリーの部屋で、「てき」と「アイテム」を分ける見出し */
+#items-list li.guide-heading { display: block; font-size: 15px; font-weight: bold; color: #ffd166; }
 .curse-list span { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.3; }
 .curse-list canvas { flex: none; }
 

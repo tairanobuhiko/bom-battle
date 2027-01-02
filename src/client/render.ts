@@ -2,10 +2,11 @@
 import { ringOf } from "../game/rings";
 import type { PublicRound } from "../game/round";
 import { isEnemyId } from "../game/story";
+import type { EnemyKind, Player } from "../game/types";
 import { CONFIG } from "../shared/config";
 import { bombDrawPos, playerDrawPos } from "./dpad";
 import { drawBombBody, drawCurseBadge, drawItemIcon, type Pen } from "./icons";
-import { ENEMY_COLOR, TEXT } from "./text";
+import { ENEMY_COLORS, TEXT } from "./text";
 
 const COLOR = {
   floor: "#cfe3c4",
@@ -22,6 +23,9 @@ const COLOR = {
 
 /** やられた人が投げる予定のマス。点滅する壁の予告と見分けられるように、点滅させずに濃い赤の枠で囲む */
 export const AIM = { fill: "rgba(230, 57, 70, 0.45)", line: "#d00000" };
+
+/** ストーリーのポイズンが残す毒の床。むらさきのマスに、黄緑のあわ */
+export const POISON = { fill: "rgba(142, 68, 173, 0.5)", bubble: "#a6e04a" };
 
 export { BADGE } from "./icons";
 
@@ -79,6 +83,18 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
         ctx.fillStyle = COLOR.warn;
         ctx.fillRect(px, py, t, t);
       }
+    }
+  }
+
+  // ストーリーの毒の床（ふれると、しばらくボムを置けない）
+  for (const f of round.poisonFloors ?? []) {
+    ctx.fillStyle = POISON.fill;
+    ctx.fillRect(f.x * t, f.y * t, t, t);
+    ctx.fillStyle = POISON.bubble;
+    for (const [bx, by, br] of [[0.3, 0.34, 0.09], [0.66, 0.6, 0.12], [0.32, 0.74, 0.06]]) {
+      ctx.beginPath();
+      ctx.arc(f.x * t + bx * t, f.y * t + by * t, br * t, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -140,17 +156,33 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
   for (const p of round.players) {
     if (!p.alive) continue;
     const pos = playerDrawPos({ ...p, move: p.move && { ...p.move, progressMs: p.move.progressMs + since } });
-    const enemy = isEnemyId(p.id);
-    const color = o.colors[p.id] ?? (enemy ? ENEMY_COLOR : "#ffffff");
-    drawCharacter(ctx, pos.x * t + t / 2, pos.y * t + t / 2, t, color, p.move?.dir ?? p.facing, enemy);
+    const cx = pos.x * t + t / 2;
+    const cy = pos.y * t + t / 2;
+    const dir = p.move?.dir ?? p.facing;
+    const enemy: EnemyLook | null = p.enemy ?? (isEnemyId(p.id) ? { kind: "basic", armor: false } : null);
+    // よろいが取れて、やられない間のアーマーは点滅する（消えている間は描かない）
+    const blinkOff = (p.enemy?.guardMs ?? 0) > 0 && Math.floor(o.nowMs / 100) % 2 === 1;
+    if (enemy && !blinkOff) drawCharacter(ctx, cx, cy, t, ENEMY_COLORS[enemy.kind], dir, enemy);
+    if (!enemy) drawCharacter(ctx, cx, cy, t, o.colors[p.id] ?? "#ffffff", dir);
     // ふしぎな びんの状態は、頭の上に絵を出す（全員の画面）。「じぶん」の字は、その上にずらす
     if (p.curse) drawCurseBadge(ctx, pos.x * t + t / 2, pos.y * t + t / 2 - t * 0.6, t * 0.36, p.curse.kind);
     if (p.id === o.selfId) drawSelfLabel(ctx, pos.x * t + t / 2, pos.y * t - t * (p.curse ? 0.48 : 0.1), t);
   }
 }
 
-/** 丸い体に目をつけたキャラ。目は進む向きを見る。angry なら（ストーリーの敵）、目の上に、内側が下がったまゆげを描く */
-function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: string, dir: string, angry = false): void {
+/** 敵の見た目を決めるもの。種類と、アーマーのよろいが残っているか */
+type EnemyLook = Pick<NonNullable<Player["enemy"]>, "kind" | "armor">;
+
+/** アイテムの説明に出す敵の絵。盤面と同じ描き方で、正面を向かせる */
+export function drawEnemyIcon(pen: Pen, cx: number, cy: number, t: number, kind: EnemyKind): void {
+  drawCharacter(pen, cx, cy, t, ENEMY_COLORS[kind], "down", { kind, armor: kind === "armor" });
+}
+
+/**
+ * 丸い体に目をつけたキャラ。目は進む向きを見る。
+ * enemy なら（ストーリーの敵）、種類ごとの飾りと、内側が下がったまゆげを描く
+ */
+function drawCharacter(ctx: Pen, cx: number, cy: number, t: number, color: string, dir: string, enemy?: EnemyLook): void {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(cx, cy, t * 0.4, 0, Math.PI * 2);
@@ -158,6 +190,7 @@ function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: 
   ctx.strokeStyle = "rgba(0,0,0,0.35)";
   ctx.lineWidth = Math.max(1, t / 16);
   ctx.stroke();
+  if (enemy) drawEnemyMarks(ctx, cx, cy, t, enemy);
   const look = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir] ?? [0, 1];
   for (const side of [-1, 1]) {
     const ex = cx + side * t * 0.14 + look[0] * t * 0.06;
@@ -170,7 +203,7 @@ function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: 
     ctx.beginPath();
     ctx.arc(ex + look[0] * t * 0.04, ey + look[1] * t * 0.04, t * 0.05, 0, Math.PI * 2);
     ctx.fill();
-    if (angry) {
+    if (enemy) {
       ctx.strokeStyle = "#1f2430";
       ctx.lineWidth = Math.max(1.5, t / 12);
       ctx.lineCap = "round";
@@ -179,6 +212,63 @@ function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: 
       ctx.lineTo(ex - side * t * 0.08, ey - t * 0.08);
       ctx.stroke();
     }
+  }
+}
+
+/** 種類ごとの飾り。1マスはスマホで約24px なので、用意した絵の色と形の特ちょうだけを、目にかからない所に描く */
+function drawEnemyMarks(ctx: Pen, cx: number, cy: number, t: number, enemy: EnemyLook): void {
+  const dot = (x: number, y: number, r: number) => {
+    ctx.beginPath();
+    ctx.arc(cx + x * t, cy + y * t, r * t, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const shape = (pts: number[][]) => {
+    ctx.beginPath();
+    pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(cx + x * t, cy + y * t) : ctx.lineTo(cx + x * t, cy + y * t)));
+    ctx.closePath();
+  };
+  switch (enemy.kind) {
+    case "poison":
+      // こい緑のまだら
+      ctx.fillStyle = "#5c9a1c";
+      dot(-0.2, 0.17, 0.08);
+      dot(0.19, 0.22, 0.06);
+      dot(0.02, 0.31, 0.045);
+      dot(-0.06, -0.3, 0.05);
+      return;
+    case "thunder":
+      // 口のあたりに、白っぽい いなずま
+      ctx.fillStyle = "#fff6b8";
+      shape([[0.07, 0.06], [-0.1, 0.22], [0.0, 0.22], [-0.07, 0.37], [0.13, 0.16], [0.03, 0.16]]);
+      ctx.fill();
+      return;
+    case "ice":
+      // 頭の上に、氷のかけらを3つ（まん中がいちばん高い）
+      ctx.fillStyle = "#e3f8ff";
+      ctx.strokeStyle = "#7fcfe3";
+      ctx.lineWidth = Math.max(1, t / 20);
+      for (const [x, h] of [[-0.17, 0.15], [0.17, 0.15], [0, 0.24]]) {
+        shape([[x - 0.07, -0.33], [x, -0.33 - h], [x + 0.07, -0.33]]);
+        ctx.fill();
+        ctx.stroke();
+      }
+      return;
+    case "armor":
+      if (!enemy.armor) return;
+      // よろい: 体のふちの濃い輪と、口のあたりの板に、びょうを2つ
+      ctx.strokeStyle = "#5c626b";
+      ctx.lineWidth = Math.max(1.5, t / 9);
+      ctx.beginPath();
+      ctx.arc(cx, cy, t * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#5c626b";
+      ctx.fillRect(cx - t * 0.3, cy + t * 0.12, t * 0.6, t * 0.12);
+      ctx.fillStyle = "#d3d7dd";
+      dot(-0.18, 0.18, 0.035);
+      dot(0.18, 0.18, 0.035);
+      return;
+    case "basic":
+      return;
   }
 }
 

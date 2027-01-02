@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { itemGuide, rarityOf } from "../../src/client/items-guide";
+import { enemyGuide, itemGuide, rarityOf } from "../../src/client/items-guide";
+import { ENEMY_KINDS } from "../../src/game/enemies";
+import mainSrc from "../../src/client/main.ts?raw";
+import screensSrc from "../../src/client/screens.ts?raw";
 import { TEXT } from "../../src/client/text";
 import { CURSES } from "../../src/game/curses";
 import { CONFIG } from "../../src/shared/config";
@@ -77,5 +80,36 @@ describe("部屋を抜けるボタン", () => {
       expect(s.length).toBeGreaterThan(0);
       expect(s).not.toMatch(KANJI);
     }
+  });
+});
+
+describe("ストーリーの部屋の、敵の説明", () => {
+  it("5種類の敵を、ふつう → ポイズン → サンダー → アイス → アーマー の順に並べ、名前と説明の文をつける", () => {
+    expect(enemyGuide().map((r) => r.kind)).toEqual([...ENEMY_KINDS]);
+    for (const r of enemyGuide()) {
+      expect(r.name).toBe(TEXT.enemies[r.kind].name);
+      expect(r.text).toBe(TEXT.enemies[r.kind].text);
+    }
+  });
+
+  it("名前と説明の文は、漢字を使わず、短い", () => {
+    for (const r of enemyGuide()) {
+      for (const s of [r.name, r.text]) {
+        expect(s).not.toMatch(KANJI);
+        expect(Array.from(s).length).toBeLessThanOrEqual(24);
+      }
+    }
+    for (const s of [TEXT.guideEnemies, TEXT.guideItems]) expect(s).not.toMatch(KANJI);
+  });
+
+  it("ふれると困る敵には、そのときの頭の上の絵をつける（ポイズンは ボムが おけない、アイスは あしが おそい）", () => {
+    const curses = Object.fromEntries(enemyGuide().map((r) => [r.kind, r.curses]));
+    expect(curses).toEqual({ basic: [], poison: ["noBomb"], thunder: [], ice: ["slowFeet"], armor: [] });
+  });
+
+  it("ストーリーの部屋で「アイテムの せつめい」を押したときだけ、アイテムの前に敵を並べる", () => {
+    expect(mainSrc).toMatch(/\$\("btn-items"\)\.onclick = \(\) => openItemGuide\(app\.lobby\?\.mode === "story"\)/);
+    expect(screensSrc).toMatch(/export function openItemGuide\(story: boolean\)/);
+    expect(screensSrc).toMatch(/enemyGuide\(\)\.map\(enemyRow\)/);
   });
 });

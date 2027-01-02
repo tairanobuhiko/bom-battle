@@ -2,9 +2,10 @@
 import { CONFIG } from "../shared/config";
 import { createRound } from "./board";
 import type { CpuLevel } from "./cpu";
+import { setupEnemy, updateEnemies } from "./enemies";
 import { tickRound } from "./round";
 import type { StageId } from "./stages";
-import type { PlayerInput, RoundState } from "./types";
+import type { EnemyKind, PlayerInput, RoundState } from "./types";
 
 /** ストーリーの島。並べた順にめぐる */
 export const ISLANDS = ["forest"] as const;
@@ -14,15 +15,38 @@ export interface StoryStage {
   island: IslandId;
   /** 盤面の作り方。バトルのステージと同じもの */
   board: StageId;
-  /** 出てくる敵の強さ。並べた順に、右上、右下、まん中から始める */
-  enemies: CpuLevel[];
+  /** 出てくる敵の種類と強さ。並べた順に、右上、右下、まん中から始める */
+  enemies: { kind: EnemyKind; level: CpuLevel }[];
 }
 
 /** ストーリーのステージ。遊んでみて変えるときは、ここだけ直す */
 export const STORY_STAGES: readonly StoryStage[] = [
-  { island: "forest", board: "normal", enemies: ["easy", "easy"] },
-  { island: "forest", board: "normal", enemies: ["easy", "easy", "easy"] },
-  { island: "forest", board: "hard", enemies: ["easy", "normal", "easy"] },
+  {
+    island: "forest",
+    board: "normal",
+    enemies: [
+      { kind: "basic", level: "easy" },
+      { kind: "basic", level: "easy" },
+    ],
+  },
+  {
+    island: "forest",
+    board: "normal",
+    enemies: [
+      { kind: "poison", level: "easy" },
+      { kind: "basic", level: "easy" },
+      { kind: "basic", level: "easy" },
+    ],
+  },
+  {
+    island: "forest",
+    board: "hard",
+    enemies: [
+      { kind: "poison", level: "easy" },
+      { kind: "basic", level: "easy" },
+      { kind: "poison", level: "easy" },
+    ],
+  },
 ];
 
 /** ステージの番号（STORY_STAGES の添字）として使えるか */
@@ -71,6 +95,7 @@ export function createStory(stage: number, humanIds: string[], rng: () => number
   const def = STORY_STAGES[stage];
   const enemies = def.enemies.map((_, i) => enemyId(i));
   const round = createRound([...humanIds, ...enemies], rng, def.board, storyStarts(humanIds.length, enemies.length));
+  def.enemies.forEach((e, i) => setupEnemy(round.players.find((p) => p.id === enemies[i])!, e.kind));
   return { stage, humanIds, round, phase: "playing", resultMs: 0, cleared: null };
 }
 
@@ -92,6 +117,7 @@ export function tickStory(s: StoryState, inputs: Record<string, PlayerInput>, rn
     return s.resultMs >= CONFIG.ROUND_RESULT_MS ? [{ type: "done" }] : [];
   }
   tickRound(s.round, inputs, rng);
+  updateEnemies(s.round, s.humanIds);
   const cleared = storyOutcome(s.round, s.humanIds);
   if (cleared === null) return [];
   s.cleared = cleared;

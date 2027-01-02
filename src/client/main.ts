@@ -397,7 +397,7 @@ function init(): void {
     if (app.lobby) showLobby(app.lobby);
   };
   // アイテムの説明
-  $("btn-items").onclick = openItemGuide;
+  $("btn-items").onclick = () => openItemGuide(app.lobby?.mode === "story");
   $("btn-items-close").onclick = () => ($("items-dialog").hidden = true);
 
   controls = attachControls({

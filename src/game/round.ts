@@ -45,7 +45,17 @@ function knockOut(s: RoundState, rng: () => number): void {
     if (!p.alive) continue;
     const { x, y } = currentTile(p);
     const onBlast = s.blasts.some((b) => b.x === x && b.y === y);
-    if (onBlast || s.tiles[y * s.width + x] === "wall") {
+    const onWall = s.tiles[y * s.width + x] === "wall";
+    // ストーリーのアーマー: 爆風には、よろいで1回たえる。よろいが取れたあとの少しの間も、爆風ではやられない（壁ではやられる）
+    if (onBlast && !onWall && p.enemy) {
+      if (p.enemy.guardMs > 0) continue;
+      if (p.enemy.armor) {
+        p.enemy.armor = false;
+        p.enemy.guardMs = CONFIG.ARMOR_GUARD_MS;
+        continue;
+      }
+    }
+    if (onBlast || onWall) {
       p.alive = false;
       p.curse = null;
       releaseRemoteBombs(s, p.id);
