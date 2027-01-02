@@ -79,6 +79,7 @@ export function createRound(playerIds: string[], rng: () => number): RoundState 
     remote: false,
     facing: "down",
     pickups: 0,
+    collected: [],
     throwsLeft: CONFIG.THROW_BOMBS,
     aim: null,
     curse: null,

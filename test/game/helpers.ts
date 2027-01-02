@@ -30,7 +30,7 @@ export function fromAscii(rows: string[]): RoundState {
 }
 
 function makePlayer(id: string, slot: number, x: number, y: number): Player {
-  return { id, slot, x, y, move: null, alive: true, maxBombs: CONFIG.START_BOMBS, fire: CONFIG.START_FIRE, speedLevel: 0, wallPass: false, kick: false, punch: false, pierce: false, remote: false, facing: "down", pickups: 0, throwsLeft: CONFIG.THROW_BOMBS, aim: null, curse: null };
+  return { id, slot, x, y, move: null, alive: true, maxBombs: CONFIG.START_BOMBS, fire: CONFIG.START_FIRE, speedLevel: 0, wallPass: false, kick: false, punch: false, pierce: false, remote: false, facing: "down", pickups: 0, collected: [], throwsLeft: CONFIG.THROW_BOMBS, aim: null, curse: null };
 }
 
 export const input = (dir: Dir | null, bomb = false, detonate = false): PlayerInput => ({ dir, bomb, detonate, throwAt: null });
