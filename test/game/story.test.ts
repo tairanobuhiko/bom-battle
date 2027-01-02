@@ -215,7 +215,8 @@ describe("遊んでみる（CPU に人の代わりをさせる）", () => {
     throw new Error("決まらなかった");
   }
 
-  // 8回だけだと、乱数の使い方が少し変わっただけで結果がぶれるので、32回遊ばせる
+  // 8回だけだと、乱数の使い方が少し変わっただけで結果がぶれるので、32回遊ばせる。
+  // 手元で約3秒、CI ではテストの時間切れの初期値（5秒）を超えるので、CPU どうしで遊ばせるテストと同じく上限を延ばす
   it("どのステージも、3分までに必ずクリアか失敗が決まり、つよい CPU なら半分以上クリアできる", () => {
     const games = 32;
     for (let stage = 0; stage < STORY_STAGES.length; stage++) {
@@ -223,5 +224,5 @@ describe("遊んでみる（CPU に人の代わりをさせる）", () => {
       for (let seed = 1; seed <= games; seed++) if (play(stage, seed)) cleared++;
       expect(cleared, `stage ${stage}`).toBeGreaterThanOrEqual(games / 2);
     }
-  });
+  }, 60_000);
 });
