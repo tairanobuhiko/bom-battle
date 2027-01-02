@@ -2,7 +2,7 @@ import type { CpuLevel } from "../game/cpu";
 import type { MatchState } from "../game/match";
 import type { PublicRound } from "../game/round";
 import type { StageChoice } from "../game/stages";
-import type { Dir, RoundResult } from "../game/types";
+import type { BossKind, Dir, RoundResult } from "../game/types";
 
 /** 部屋の種類。ふつうの対戦（battle）か、ストーリー（story） */
 export type RoomMode = "battle" | "story";
@@ -60,4 +60,6 @@ export type ServerMessage =
   | { t: "matchEnd"; championId: string; scores: Record<string, number> }
   /** ストーリーのステージが終わった。遊んでいた人にだけ送る */
   | { t: "storyEnd"; stage: number; cleared: boolean }
+  /** ボスのステージを始めた。ボス登場の画面を出す。遊んでいる人にだけ送る */
+  | { t: "bossIntro"; boss: BossKind }
   | { t: "error"; reason: "full" | "bad_message" };

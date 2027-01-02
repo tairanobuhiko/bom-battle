@@ -4,10 +4,13 @@ import css from "../../public/style.css?raw";
 import mainSrc from "../../src/client/main.ts?raw";
 import screensSrc from "../../src/client/screens.ts?raw";
 import {
-  enemiesLeft, eraseStory, maxUnlocked, readCleared, recordClear, stageLabel, STORY_KEY, storyStageButtons, storyStageToSend,
+  bossHearts, enemiesLeft, eraseStory, maxUnlocked, readCleared, recordClear, stageLabel, STORY_KEY, storyStageButtons, storyStageToSend,
 } from "../../src/client/story-view";
-import { enemiesLeftText, TEXT } from "../../src/client/text";
+import { BOSS_TEXT, enemiesLeftText, TEXT } from "../../src/client/text";
+import { BOSS_KINDS } from "../../src/game/bosses";
 import { STORY_STAGES } from "../../src/game/story";
+
+const KANJI = /[\u4e00-\u9fff]/;
 
 const store = (init: Record<string, string> = {}) => {
   const map = new Map(Object.entries(init));
@@ -57,7 +60,7 @@ describe("ストーリーの記録（スマホに覚える）", () => {
 
 describe("ストーリーの待機画面のステージのボタン", () => {
   it("ボタンの名前は、島の番号とステージの番号。島の名前は、ひらがな", () => {
-    expect(STORY_STAGES.map((_, i) => stageLabel(i))).toEqual(["1-1", "1-2", "1-3"]);
+    expect(STORY_STAGES.map((_, i) => stageLabel(i))).toEqual(["1-1", "1-2", "1-3", "1-4"]);
     expect(TEXT.islands.forest).toBe("もりの しま");
   });
 
@@ -67,11 +70,12 @@ describe("ストーリーの待機画面のステージのボタン", () => {
       [0, "1-1", false],
       [1, "1-2", false],
       [2, "1-3", true],
+      [3, "1-4", true],
     ]);
   });
 
   it("選んであるステージに印をつける。ホスト以外と、試合中は、どれも押せない", () => {
-    expect(storyStageButtons(lobby({ storyStage: 1 }), "あき", 3).map((b) => b.selected)).toEqual([false, true, false]);
+    expect(storyStageButtons(lobby({ storyStage: 1 }), "あき", 3).map((b) => b.selected)).toEqual([false, true, false, false]);
     expect(storyStageButtons(lobby(), "ぶん", 3).every((b) => b.disabled)).toBe(true);
     expect(storyStageButtons(lobby(), null, 3).every((b) => b.disabled)).toBe(true);
     expect(storyStageButtons(lobby({ playing: true }), "あき", 3).every((b) => b.disabled)).toBe(true);
@@ -102,6 +106,46 @@ describe("ゲーム画面の残りの敵", () => {
     ];
     expect(enemiesLeft({ players })).toBe(1);
     expect(enemiesLeftText(1)).toBe("てき のこり 1");
+  });
+});
+
+describe("ボス", () => {
+  const withBoss = (hp: number, alive = true) => ({
+    players: [
+      { id: "あき", alive: true },
+      { id: "enemy-0", alive, boss: { kind: "golem" as const, hp, maxHp: 3, guardMs: 0, skillMs: 0 } },
+    ],
+  });
+
+  it("ゲーム画面の上のハートは、ボスの体力の数だけ並べ、残っている分だけ true にする。ボスがいないときは null", () => {
+    expect(bossHearts(withBoss(3))).toEqual([true, true, true]);
+    expect(bossHearts(withBoss(1))).toEqual([true, false, false]);
+    expect(bossHearts(withBoss(1, false))).toEqual([false, false, false]);
+    expect(bossHearts({ players: [{ alive: true }] })).toBeNull();
+  });
+
+  it("ボスの名前と一言は、漢字を使わず、24文字まで", () => {
+    expect(BOSS_KINDS.map((k) => BOSS_TEXT[k].name)).toEqual(["エンシェントゴーレム", "アイアンフォートレス", "クリスタルキング", "マグマ"]);
+    for (const kind of BOSS_KINDS) {
+      for (const t of [BOSS_TEXT[kind].name, BOSS_TEXT[kind].text]) {
+        expect(t, kind).not.toMatch(KANJI);
+        expect(t.length, kind).toBeLessThanOrEqual(24);
+      }
+    }
+    expect([TEXT.boss, TEXT.bossAppear]).toEqual(["ボス", "が あらわれた！"]);
+  });
+
+  it("ボスのステージでは、ゲーム画面の上に「てき のこり」の代わりに「ボス」とハートを出す", () => {
+    expect(mainSrc).toMatch(/renderStoryHud\(enemiesLeft\(m\.round\), m\.round\.elapsedMs, bossHearts\(m\.round\)\)/);
+    expect(screensSrc).toMatch(/export function renderStoryHud\(enemies: number, elapsedMs: number, hearts: boolean\[\] \| null\)/);
+  });
+
+  it("ボスの登場が届くと、登場の画面を決めた時間だけ出す。絵を背景に、名前と一言を重ねる", () => {
+    const game = html.slice(html.indexOf('<section id="screen-game"'), html.indexOf('<section id="screen-result"'));
+    expect(game).toMatch(/<div id="boss-intro" hidden>\s*<p id="boss-intro-name"><\/p>\s*<p id="boss-intro-text"><\/p>\s*<\/div>/);
+    expect(mainSrc).toMatch(/case "bossIntro":[\s\S]*?showBossIntro\(m\.boss\)[\s\S]*?setTimeout\(\(\) => showBossIntro\(null\), CONFIG\.BOSS_INTRO_MS\)/);
+    expect(screensSrc).toMatch(/export function showBossIntro\(kind: BossKind \| null\)/);
+    expect(css).toMatch(/#boss-intro\s*\{[^}]*url\("\/images\/boss-encounter\.webp"\)/);
   });
 });
 

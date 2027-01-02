@@ -525,6 +525,20 @@ describe("ストーリーの部屋", () => {
     expect(kinds).toContain("poison");
   });
 
+  it("ボスのステージを始めると、遊ぶ人にボスの登場が届く。ゲームの状態に、ボスの体力が入る。登場の間は時間が進まない", async () => {
+    const boss = STORY_STAGES.findIndex((st) => st.boss);
+    const a = await openSocket("1055", { create: true });
+    await joinStory(a, "ta", "あき");
+    a.send({ t: "storyStage", stage: boss });
+    await a.next(isLobby((l) => l.storyStage === boss));
+    a.send({ t: "start" });
+    const first = (await a.next(isState())) as State;
+    expect(first.phase).toBe("playing");
+    expect(first.round.elapsedMs).toBe(0);
+    expect(first.round.players.find((p) => p.id === "enemy-0")!.boss).toMatchObject({ kind: "golem", hp: CONFIG.BOSS_HP.golem });
+    expect(await a.next((m) => m.t === "bossIntro")).toEqual({ t: "bossIntro", boss: "golem" });
+  });
+
   it("1人でスタートでき、選んだステージの敵が出て、自分で動く。待機画面の一覧に敵は出ない", async () => {
     const a = await openSocket("1047", { create: true });
     const aid = await joinStory(a, "ta", "あき");

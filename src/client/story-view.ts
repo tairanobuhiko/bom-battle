@@ -68,6 +68,17 @@ export function storyStageToSend(current: number, cleared: number, fresh: boolea
   return current > max ? max : null;
 }
 
+/**
+ * ゲーム画面の上に並べるボスのハート。ボスの体力の数だけ並べ、残っている分を true にする（やられたら全部 false）。
+ * ボスがいないステージは null
+ */
+export function bossHearts(round: { players: readonly { alive: boolean; boss?: { hp: number; maxHp: number } }[] }): boolean[] | null {
+  const p = round.players.find((q) => q.boss);
+  if (!p?.boss) return null;
+  const left = p.alive ? p.boss.hp : 0;
+  return Array.from({ length: p.boss.maxHp }, (_, i) => i < left);
+}
+
 /** 生きている敵の数 */
 export function enemiesLeft(round: { players: readonly { id: string; alive: boolean }[] }): number {
   return round.players.filter((p) => p.alive && isEnemyId(p.id)).length;

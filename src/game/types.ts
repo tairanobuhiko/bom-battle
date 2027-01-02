@@ -12,6 +12,12 @@ export type Curse = "bombRush" | "noBomb" | "quickFuse" | "slowFuse" | "slowFeet
 /** ストーリーの敵の種類。ふつう、ポイズン（毒の床を残す）、サンダー（足が速い）、アイス（ぶつかると足が遅くなる）、アーマー（爆風に1回たえる） */
 export type EnemyKind = "basic" | "poison" | "thunder" | "ice" | "armor";
 
+/**
+ * ストーリーの島の最後に出るボスの種類。ゴーレム（人の近くに岩を出す）、フォートレス（かたい）、
+ * クリスタル（ボスのいる行と列にクリスタルを落とす）、マグマ（まわりの床を熱くする）
+ */
+export type BossKind = "golem" | "fortress" | "crystal" | "magma";
+
 export interface Player {
   id: string;
   slot: number;
@@ -51,6 +57,11 @@ export interface Player {
    * バトルの人と CPU は持たない
    */
   enemy?: { kind: EnemyKind; armor: boolean; guardMs: number };
+  /**
+   * ストーリーのボスだけが持つ。hp は残りの体力（爆風に当たると1減る）、guardMs は当たったあとの、やられない残り時間、
+   * skillMs は次のこうげきまでの時間
+   */
+  boss?: { kind: BossKind; hp: number; maxHp: number; guardMs: number; skillMs: number };
 }
 
 export interface Bomb {
@@ -90,6 +101,18 @@ export interface Item {
   kind: ItemKind;
 }
 
+/**
+ * ボスのこうげきを受けるマス。warnMs の間は予告（マスが光るだけ）。0 になったら始まり、remainingMs の間、人がふれるとやられる。
+ * ゴーレムの岩だけは、予告が終わったときにブロックになって消える
+ */
+export interface BossAttack {
+  x: number;
+  y: number;
+  kind: BossKind;
+  warnMs: number;
+  remainingMs: number;
+}
+
 export type RoundResult = { kind: "win"; winnerId: string } | { kind: "draw" };
 
 export interface RoundState {
@@ -108,6 +131,8 @@ export interface RoundState {
   result: RoundResult | null;
   /** ストーリーで、ポイズンの爆風のあとに残る毒の床。バトルでは使わない */
   poisonFloors?: { x: number; y: number; remainingMs: number }[];
+  /** ストーリーの、ボスのこうげきの予告と、始まったこうげき。バトルでは使わない */
+  bossAttacks?: BossAttack[];
 }
 
 /** 入力の出どころ（スマホか、将来の CPU か）は区別しない */

@@ -38,7 +38,7 @@ export function canEnter(s: RoundState, x: number, y: number, wallPass = false):
 }
 
 /** キャラが x, y のマスにいる、または進んでいる途中 */
-function occupies(p: Player, x: number, y: number): boolean {
+export function occupies(p: Player, x: number, y: number): boolean {
   if (p.x === x && p.y === y) return true;
   if (!p.move) return false;
   const d = DIR_DELTA[p.move.dir];

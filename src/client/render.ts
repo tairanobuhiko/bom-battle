@@ -2,11 +2,11 @@
 import { ringOf } from "../game/rings";
 import type { PublicRound } from "../game/round";
 import { isEnemyId } from "../game/story";
-import type { EnemyKind, Player } from "../game/types";
+import type { BossKind, EnemyKind, Player } from "../game/types";
 import { CONFIG } from "../shared/config";
 import { bombDrawPos, playerDrawPos } from "./dpad";
 import { drawBombBody, drawCurseBadge, drawItemIcon, type Pen } from "./icons";
-import { ENEMY_COLORS, TEXT } from "./text";
+import { BOSS_COLORS, ENEMY_COLORS, TEXT } from "./text";
 
 const COLOR = {
   floor: "#cfe3c4",
@@ -26,6 +26,25 @@ export const AIM = { fill: "rgba(230, 57, 70, 0.45)", line: "#d00000" };
 
 /** ストーリーのポイズンが残す毒の床。むらさきのマスに、黄緑のあわ */
 export const POISON = { fill: "rgba(142, 68, 173, 0.5)", bubble: "#a6e04a" };
+
+/** ボスは当たり判定を1マスのまま、絵だけ大きく描く。体の半径は、ふつうのキャラの BOSS_SCALE 倍（約1.5マス） */
+export const BOSS_SCALE = 1.8;
+
+/** ボスの頭の上の、残りの体力のゲージ */
+export const GAUGE = { back: "rgba(31, 36, 48, 0.8)", fill: "#ef476f" };
+
+/** ボスのこうげきの予告。点滅する壁の予告（赤）と見分けられるように、種類ごとの色にする */
+export const BOSS_WARN: Record<Exclude<BossKind, "fortress">, string> = {
+  golem: "rgba(139, 94, 52, 0.6)",
+  crystal: "rgba(170, 110, 255, 0.6)",
+  magma: "rgba(255, 140, 30, 0.6)",
+};
+
+/** マグマの熱い床。赤いマスに、黄色いひび */
+export const HEAT = { fill: "rgba(230, 74, 25, 0.75)", crack: "#ffd166" };
+
+/** クリスタルキングが落とすクリスタル */
+const CRYSTAL = { fill: "#d9bfff", line: "#6a35a8" };
 
 export { BADGE } from "./icons";
 
@@ -98,6 +117,22 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
     }
   }
 
+  // ストーリーのボスのこうげき。予告はマスを点滅させ、始まったら種類ごとの形で描く
+  const warnOn = Math.floor(o.nowMs / 150) % 2 === 0;
+  for (const a of round.bossAttacks ?? []) {
+    const px = a.x * t;
+    const py = a.y * t;
+    if (a.warnMs > 0) {
+      if (warnOn && a.kind !== "fortress") {
+        ctx.fillStyle = BOSS_WARN[a.kind];
+        ctx.fillRect(px, py, t, t);
+      }
+      continue;
+    }
+    if (a.kind === "magma") drawHeat(ctx, px, py, t);
+    if (a.kind === "crystal") drawCrystals(ctx, px, py, t);
+  }
+
   // やられた人が投げる予定のマス。全員の画面に出す（生きている人が逃げられるように）
   for (const p of round.players) {
     if (!p.aim) continue;
@@ -153,13 +188,19 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
     ctx.fillRect(b.x * t + t * 0.25, b.y * t + t * 0.25, t * 0.5, t * 0.5);
   }
 
-  for (const p of round.players) {
+  // ボスは大きく描くので、ほかのキャラより先に描く（隣のマスのキャラが隠れないように）
+  const players = [...round.players.filter((p) => p.boss), ...round.players.filter((p) => !p.boss)];
+  for (const p of players) {
     if (!p.alive) continue;
     const pos = playerDrawPos({ ...p, move: p.move && { ...p.move, progressMs: p.move.progressMs + since } });
     const cx = pos.x * t + t / 2;
     const cy = pos.y * t + t / 2;
     const dir = p.move?.dir ?? p.facing;
-    const enemy: EnemyLook | null = p.enemy ?? (isEnemyId(p.id) ? { kind: "basic", armor: false } : null);
+    if (p.boss) {
+      drawBoss(ctx, cx, cy, t, p.boss, dir, o.nowMs);
+      continue;
+    }
+    const enemy: Pick<NonNullable<Player["enemy"]>, "kind" | "armor"> | null = p.enemy ?? (isEnemyId(p.id) ? { kind: "basic", armor: false } : null);
     // よろいが取れて、やられない間のアーマーは点滅する（消えている間は描かない）
     const blinkOff = (p.enemy?.guardMs ?? 0) > 0 && Math.floor(o.nowMs / 100) % 2 === 1;
     if (enemy && !blinkOff) drawCharacter(ctx, cx, cy, t, ENEMY_COLORS[enemy.kind], dir, enemy);
@@ -170,8 +211,57 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
   }
 }
 
-/** 敵の見た目を決めるもの。種類と、アーマーのよろいが残っているか */
-type EnemyLook = Pick<NonNullable<Player["enemy"]>, "kind" | "armor">;
+/** 敵の見た目を決めるもの。種類と、アーマーのよろいが残っているか。ボスは種類だけを使う */
+type EnemyLook = { kind: EnemyKind | BossKind; armor: boolean };
+
+/** マグマの熱い床。マスを赤くぬり、黄色いひびを描く */
+function drawHeat(ctx: Pen, px: number, py: number, t: number): void {
+  ctx.fillStyle = HEAT.fill;
+  ctx.fillRect(px, py, t, t);
+  ctx.strokeStyle = HEAT.crack;
+  ctx.lineWidth = Math.max(1, t / 14);
+  ctx.lineCap = "round";
+  for (const line of [[[0.2, 0.25], [0.42, 0.45], [0.36, 0.7]], [[0.62, 0.2], [0.58, 0.48], [0.82, 0.66]]]) {
+    ctx.beginPath();
+    line.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(px + x * t, py + y * t) : ctx.lineTo(px + x * t, py + y * t)));
+    ctx.stroke();
+  }
+}
+
+/** ささったクリスタル。とがった形を3つ（まん中がいちばん高い） */
+function drawCrystals(ctx: Pen, px: number, py: number, t: number): void {
+  ctx.fillStyle = CRYSTAL.fill;
+  ctx.strokeStyle = CRYSTAL.line;
+  ctx.lineWidth = Math.max(1, t / 18);
+  for (const [x, top, half] of [[0.27, 0.42, 0.11], [0.5, 0.12, 0.13], [0.74, 0.36, 0.11]]) {
+    ctx.beginPath();
+    ctx.moveTo(px + (x - half) * t, py + 0.88 * t);
+    ctx.lineTo(px + x * t, py + top * t);
+    ctx.lineTo(px + (x + half) * t, py + 0.88 * t);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+/**
+ * ボス。丸い体に目をつけたキャラを大きく描き、頭の上に残りの体力のゲージを出す。
+ * 爆風に当たってやられない間は点滅する（消えている間も、ゲージは出す）
+ */
+function drawBoss(ctx: Pen, cx: number, cy: number, t: number, boss: NonNullable<Player["boss"]>, dir: string, nowMs: number): void {
+  const blinkOff = boss.guardMs > 0 && Math.floor(nowMs / 100) % 2 === 1;
+  if (!blinkOff) drawCharacter(ctx, cx, cy, t * BOSS_SCALE, BOSS_COLORS[boss.kind], dir, { kind: boss.kind, armor: false });
+  const w = t * 1.2;
+  const h = Math.max(3, t * 0.16);
+  const x = cx - w / 2;
+  const y = cy - t * 0.4 * BOSS_SCALE - t * 0.5 - h;
+  ctx.fillStyle = GAUGE.back;
+  ctx.fillRect(x - 1, y - 1, w + 2, h + 2);
+  if (boss.hp > 0) {
+    ctx.fillStyle = GAUGE.fill;
+    ctx.fillRect(x, y, (w * boss.hp) / boss.maxHp, h);
+  }
+}
 
 /** アイテムの説明に出す敵の絵。盤面と同じ描き方で、正面を向かせる */
 export function drawEnemyIcon(pen: Pen, cx: number, cy: number, t: number, kind: EnemyKind): void {
@@ -268,6 +358,63 @@ function drawEnemyMarks(ctx: Pen, cx: number, cy: number, t: number, enemy: Enem
       dot(0.18, 0.18, 0.035);
       return;
     case "basic":
+      return;
+    case "golem":
+      // こけの生えた岩: 灰色の石の板を4まい、こい緑のこけ、頭の上に2まいの葉
+      ctx.fillStyle = "#a3a8a0";
+      ctx.strokeStyle = "#6d726a";
+      ctx.lineWidth = Math.max(1, t / 24);
+      for (const [x, y] of [[-0.24, -0.22], [0.24, -0.24], [-0.2, 0.22], [0.2, 0.22]]) {
+        shape([[x - 0.09, y - 0.04], [x - 0.03, y - 0.09], [x + 0.08, y - 0.06], [x + 0.09, y + 0.05], [x + 0.02, y + 0.09], [x - 0.08, y + 0.06]]);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#4f7a2a";
+      dot(-0.02, 0.27, 0.05);
+      dot(0.33, 0.02, 0.04);
+      dot(-0.33, 0.04, 0.04);
+      ctx.fillStyle = "#7cc24a";
+      shape([[0, -0.4], [-0.16, -0.5], [-0.05, -0.56]]);
+      ctx.fill();
+      shape([[0, -0.4], [0.16, -0.52], [0.05, -0.57]]);
+      ctx.fill();
+      return;
+    case "fortress":
+      // よろいの とりで: 頭の上に城のでこぼこ、体の下の方に金属の帯と、びょう
+      ctx.fillStyle = "#a7adb5";
+      ctx.fillRect(cx - t * 0.26, cy - t * 0.42, t * 0.52, t * 0.1);
+      for (const x of [-0.26, -0.06, 0.14]) ctx.fillRect(cx + x * t, cy - t * 0.5, t * 0.12, t * 0.1);
+      ctx.fillRect(cx - t * 0.37, cy + t * 0.12, t * 0.74, t * 0.12);
+      ctx.fillStyle = "#e1e4e8";
+      for (const x of [-0.26, 0, 0.26]) dot(x, 0.18, 0.028);
+      return;
+    case "crystal":
+      // むらさきのクリスタルと、金の冠
+      ctx.fillStyle = "#b57bff";
+      ctx.strokeStyle = "#7a3fc4";
+      ctx.lineWidth = Math.max(1, t / 24);
+      for (const [x, h] of [[-0.2, 0.16], [0.2, 0.16], [0, 0.26]]) {
+        shape([[x - 0.08, -0.3], [x, -0.3 - h], [x + 0.08, -0.3]]);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#e0a93b";
+      shape([[-0.32, -0.24], [-0.3, -0.33], [-0.12, -0.28], [0, -0.36], [0.12, -0.28], [0.3, -0.33], [0.32, -0.24]]);
+      ctx.fill();
+      ctx.fillStyle = "#b57bff";
+      shape([[-0.3, 0.14], [-0.24, 0.06], [-0.2, 0.16], [-0.25, 0.24]]);
+      ctx.fill();
+      return;
+    case "magma":
+      // ひびわれた溶岩: 体に光るひびを描く（目にかからない所）
+      ctx.strokeStyle = "#ff8a1f";
+      ctx.lineWidth = Math.max(1.5, t / 18);
+      ctx.lineCap = "round";
+      for (const line of [[[-0.34, -0.14], [-0.2, -0.2], [-0.12, -0.32]], [[0.3, -0.24], [0.2, -0.18], [0.3, -0.04]], [[-0.3, 0.16], [-0.12, 0.22], [-0.04, 0.35]], [[0.08, 0.24], [0.22, 0.2], [0.33, 0.12]]]) {
+        ctx.beginPath();
+        line.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(cx + x * t, cy + y * t) : ctx.lineTo(cx + x * t, cy + y * t)));
+        ctx.stroke();
+      }
       return;
   }
 }
