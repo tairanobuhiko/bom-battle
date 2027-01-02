@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import mainSrc from "../../src/client/main.ts?raw";
-import { bgmFor, jingleForRoundEnd, joinSounds, soundButtonShown, stateSounds, tapSound } from "../../src/client/sound-events";
+import { bgmFor, jingleForRoundEnd, jingleForStoryEnd, joinSounds, soundButtonShown, stateSounds, tapSound } from "../../src/client/sound-events";
 import { toPublicRound, type PublicRound } from "../../src/game/round";
 import { CONFIG } from "../../src/shared/config";
 import { fromAscii } from "../game/helpers";
@@ -149,5 +149,11 @@ describe("ボタンの音（#29）", () => {
 
   it("画面では、ボタンを押したとき（click）に鳴らす。押せないボタンは click が起きないので鳴らない", () => {
     expect(mainSrc).toMatch(/document\.addEventListener\("click"[\s\S]{0,200}closest\("button"\)[\s\S]{0,200}tapSound\(/);
+  });
+});
+
+describe("ストーリーのクリアと失敗の短い曲", () => {
+  it("クリアは優勝の曲、失敗は引き分けの曲", () => {
+    expect([jingleForStoryEnd(true), jingleForStoryEnd(false)]).toEqual(["champion", "draw"]);
   });
 });

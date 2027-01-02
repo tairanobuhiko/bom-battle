@@ -52,6 +52,11 @@ export function jingleForRoundEnd(result: RoundResult, scores: Record<string, nu
   return (scores[result.winnerId] ?? 0) >= CONFIG.MATCH_WINS ? null : "win";
 }
 
+/** ストーリーのステージが終わったときの短い曲。クリアは優勝の曲、失敗は引き分けの曲 */
+export function jingleForStoryEnd(cleared: boolean): Jingle {
+  return cleared ? "champion" : "draw";
+}
+
 /** ロビーにつながっている人が増えたら鳴らす。最初の1回は鳴らさない */
 export function joinSounds(prevConnected: number | null, nextConnected: number): Se[] {
   return prevConnected !== null && nextConnected > prevConnected ? ["join"] : [];

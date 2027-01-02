@@ -47,6 +47,19 @@ describe("ロビーの決まり", () => {
     expect(canStart([m(0)], "p0", false, 0)).toBe(false);
   });
 
+  it("入れる人数を決めたとき（ストーリーは2人）は、その人数までしか入れない。入り直す人は入れる", () => {
+    expect(joinLobby([m(0)], [], { ...req("a"), max: 2 })).toMatchObject({ ok: true, member: { slot: 1 } });
+    expect(joinLobby([m(0), m(1)], [], { ...req("a"), max: 2 })).toEqual({ ok: false, reason: "full" });
+    expect(joinLobby([m(0)], [m(1)], { ...req("a"), max: 2 })).toEqual({ ok: false, reason: "full" });
+    expect(joinLobby([m(0), m(1)], [], { ...req("t1"), max: 2 })).toMatchObject({ ok: true, rejoined: true });
+  });
+
+  it("スタートに要る人数を決めたとき（ストーリーは1人）は、その人数からスタートできる", () => {
+    expect(canStart([m(0)], "p0", false, 0, 1)).toBe(true);
+    expect(canStart([m(0)], "p1", false, 0, 1)).toBe(false);
+    expect(canStart([m(0)], "p0", true, 0, 1)).toBe(false);
+  });
+
   it("CPU は、人と CPU のどちらも座っていない一番小さい席に入る。4席うまっていたら入れない", () => {
     expect(addCpu([m(0), m(2)], [])).toEqual([{ slot: 1, level: "normal" }]);
     expect(addCpu([m(0)], [{ slot: 1, level: "hard" }])).toEqual([{ slot: 1, level: "hard" }, { slot: 2, level: "normal" }]);

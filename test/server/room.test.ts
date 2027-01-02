@@ -443,3 +443,152 @@ describe("CPU と対戦する（cpuAdd・cpuLevel・cpuRemove）", () => {
     expect(lastLobby(again).members.map((m) => m.name)).toEqual(["しの"]);
   });
 });
+
+describe("ストーリーの部屋", () => {
+  type StoryEnd = Extract<ServerMessage, { t: "storyEnd" }>;
+  const lastLobby = (s: { messages: ServerMessage[] }) => s.messages.filter((m): m is Lobby => m.t === "lobby").at(-1)!;
+  const saved = (code: string, key: string) =>
+    runInDurableObject(roomStub(code), (_room: Room, state: DurableObjectState) => state.storage.kv.get(key));
+  /** ストーリーの部屋として入る（部屋を作る人と、入り直す人が送る） */
+  async function joinStory(s: Awaited<ReturnType<typeof openSocket>>, token: string, name = token): Promise<string> {
+    s.send({ t: "join", token, name, mode: "story" });
+    const w = await s.next((m) => m.t === "welcome");
+    return (w as Extract<ServerMessage, { t: "welcome" }>).playerId;
+  }
+  /** 試合中の盤面の、条件に合うキャラをやられたことにする */
+  const knockOut = (code: string, pick: (id: string) => boolean) =>
+    runInDurableObject(roomStub(code), (room: Room) => {
+      for (const p of room.storyRound()!.players) if (pick(p.id)) p.alive = false;
+    });
+
+  it("ストーリーの部屋を作ると、待機画面に「ストーリー」と、最初のステージが届く。ふつうに作った部屋は「バトル」", async () => {
+    const a = await openSocket("1042", { create: true });
+    const aid = await joinStory(a, "ta", "あき");
+    expect(await a.next(isLobby(() => true))).toMatchObject({ mode: "story", storyStage: 0, hostId: aid, playing: false });
+    const b = await openSocket("1043", { create: true });
+    await join(b, "tb");
+    expect(await b.next(isLobby(() => true))).toMatchObject({ mode: "battle" });
+  });
+
+  it("2人目は、部屋の番号で入ればストーリーの部屋に入る。3人目は入れない", async () => {
+    const a = await openSocket("1044", { create: true });
+    await joinStory(a, "ta", "あき");
+    const b = await openSocket("1044");
+    await join(b, "tb", "ぶん");
+    expect(await b.next(isLobby((l) => l.members.length === 2))).toMatchObject({ mode: "story" });
+    const c = await openSocket("1044");
+    c.send({ t: "join", token: "tc", name: "ちい" });
+    expect(await c.next((m) => m.t === "error")).toEqual({ t: "error", reason: "full" });
+  });
+
+  it("ステージはホストだけが選べる。全員の待機画面に届き、保存にも残る。知らない番号には bad_message を返す", async () => {
+    const a = await openSocket("1045", { create: true });
+    await joinStory(a, "ta", "あき");
+    const b = await openSocket("1045");
+    await join(b, "tb", "ぶん");
+    a.send({ t: "storyStage", stage: 2 });
+    await b.next(isLobby((l) => l.storyStage === 2));
+    expect(await saved("1045", "storyStage")).toBe(2);
+    b.send({ t: "storyStage", stage: 0 });
+    await sleep(300);
+    expect(lastLobby(a).storyStage).toBe(2);
+    a.send(JSON.stringify({ t: "storyStage", stage: 99 }));
+    expect(await a.next((m) => m.t === "error")).toEqual({ t: "error", reason: "bad_message" });
+  });
+
+  it("ストーリーの部屋では、CPU を入れられず、バトルのステージも選べない。バトルの部屋では、ストーリーのステージを選べない", async () => {
+    const a = await openSocket("1046", { create: true });
+    await joinStory(a, "ta", "あき");
+    await a.next(isLobby(() => true));
+    a.send({ t: "cpuAdd" });
+    a.send({ t: "stage", stage: "open" });
+    await sleep(300);
+    expect(lastLobby(a)).toMatchObject({ stage: "normal", members: [{ name: "あき" }] });
+    expect(lastLobby(a).members.length).toBe(1);
+    const b = await openSocket("1053", { create: true });
+    await join(b, "tb");
+    b.send({ t: "storyStage", stage: 1 });
+    await sleep(300);
+    expect(await saved("1053", "storyStage")).toBeUndefined();
+  });
+
+  it("1人でスタートでき、選んだステージの敵が出て、自分で動く。待機画面の一覧に敵は出ない", async () => {
+    const a = await openSocket("1047", { create: true });
+    const aid = await joinStory(a, "ta", "あき");
+    a.send({ t: "start" });
+    const first = (await a.next(isState())) as State;
+    expect(first.round.players.map((p) => p.id)).toEqual([aid, "enemy-0", "enemy-1"]);
+    expect(first).toMatchObject({ scores: {}, phase: "playing" });
+    expect(lastLobby(a)).toMatchObject({ playing: true, members: [{ playerId: aid }] });
+    expect(lastLobby(a).members.length).toBe(1);
+    const enemyAt = (s: State) => s.round.players.find((p) => p.id === "enemy-0")!;
+    const start = enemyAt(first);
+    await a.next(isState((s) => enemyAt(s).x !== start.x || enemyAt(s).y !== start.y), 3000);
+  });
+
+  it("敵を全部たおすと「クリア」が届き、結果を出したあとで待機画面に戻って、次のステージが選ばれる", async () => {
+    const a = await openSocket("1048", { create: true });
+    await joinStory(a, "ta", "あき");
+    a.send({ t: "start" });
+    await a.next(isState());
+    await knockOut("1048", (id) => id.startsWith("enemy-"));
+    expect(await a.next((m) => m.t === "storyEnd")).toEqual({ t: "storyEnd", stage: 0, cleared: true } satisfies StoryEnd);
+    expect(await a.next(isState((s) => s.phase === "roundResult"))).toBeTruthy();
+    expect(await a.next(isLobby((l) => !l.playing), 5000)).toMatchObject({ storyStage: 1 });
+    expect(await runInDurableObject(roomStub("1048"), (room: Room) => room.isTicking())).toBe(false);
+  });
+
+  it("人が全員やられると「ざんねん」が届き、同じステージのまま待機画面に戻る。もう一度スタートできる", async () => {
+    const a = await openSocket("1049", { create: true });
+    const aid = await joinStory(a, "ta", "あき");
+    a.send({ t: "storyStage", stage: 1 });
+    await a.next(isLobby((l) => l.storyStage === 1));
+    a.send({ t: "start" });
+    await a.next(isState());
+    await knockOut("1049", (id) => id === aid);
+    expect(await a.next((m) => m.t === "storyEnd")).toEqual({ t: "storyEnd", stage: 1, cleared: false });
+    expect(await a.next(isLobby((l) => !l.playing), 5000)).toMatchObject({ storyStage: 1 });
+    a.send({ t: "start" });
+    const again = (await a.next(isState((s) => s.round.elapsedMs <= 100))) as State;
+    expect(again.round.players.find((p) => p.id === aid)!.alive).toBe(true);
+  });
+
+  it("2人で遊んでいて1人が抜けても、残った人で続く。2人とも抜けると止まる", async () => {
+    const a = await openSocket("1050", { create: true });
+    const aid = await joinStory(a, "ta", "あき");
+    const b = await openSocket("1050");
+    const bid = await join(b, "tb", "ぶん");
+    a.send({ t: "start" });
+    const first = (await b.next(isState())) as State;
+    expect(first.round.players.map((p) => p.id)).toEqual([aid, bid, "enemy-0", "enemy-1"]);
+    a.send({ t: "leave" });
+    const after = (await b.next(isState((s) => !s.round.players.find((p) => p.id === aid)!.alive))) as State;
+    expect(after.round.players.find((p) => p.id === bid)!.alive).toBe(true);
+    expect(await runInDurableObject(roomStub("1050"), (room: Room) => room.isTicking())).toBe(true);
+    b.send({ t: "leave" });
+    await sleep(200);
+    expect(await runInDurableObject(roomStub("1050"), (room: Room) => room.isTicking())).toBe(false);
+  });
+
+  it("全員が切れたあとに、入ったことのある人がストーリーとしてつなぎ直すと、ストーリーの部屋のまま。同じ番号でふつうに作り直すと、バトルに戻る", async () => {
+    const a = await openSocket("1051", { create: true });
+    await joinStory(a, "ta", "あき");
+    await a.next(isLobby(() => true));
+    a.close();
+    await sleep(200);
+    const back = await openSocket("1051", { create: true });
+    await joinStory(back, "ta", "あき");
+    expect(await back.next(isLobby(() => true))).toMatchObject({ mode: "story" });
+    back.close();
+    await sleep(200);
+    const fresh = await openSocket("1051", { create: true });
+    await join(fresh, "td", "しの");
+    expect(await fresh.next(isLobby(() => true))).toMatchObject({ mode: "battle" });
+  });
+
+  it("join の mode が知らない値なら bad_message を返す", async () => {
+    const a = await openSocket("1052", { create: true });
+    a.send(JSON.stringify({ t: "join", token: "ta", name: "あき", mode: "boss" }));
+    expect(await a.next((m) => m.t === "error")).toEqual({ t: "error", reason: "bad_message" });
+  });
+});

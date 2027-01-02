@@ -9,9 +9,10 @@ const human = (slot: number, playerId: string): LobbyMember => ({ playerId, name
 const cpu = (slot: number, level: "easy" | "normal" | "hard" = "normal"): LobbyMember => ({
   playerId: `cpu-${slot}`, name: `CPU${slot + 1}`, slot, connected: true, waiting: false, cpu: level,
 });
-const lobby = (members: LobbyMember[], more: Partial<{ hostId: string | null; playing: boolean }> = {}) => ({
+const lobby = (members: LobbyMember[], more: Partial<{ hostId: string | null; playing: boolean; mode: "battle" | "story" }> = {}) => ({
   hostId: "あき",
   playing: false,
+  mode: "battle" as "battle" | "story",
   members,
   ...more,
 });
@@ -41,6 +42,10 @@ describe("待機画面の CPU", () => {
     expect(cpuAddButton(lobby([human(0, "あき")], { playing: true }), "あき").disabled).toBe(true);
     expect(TEXT.cpuAdd).toBe("CPU を いれる");
     expect(TEXT.cpuRemove).toBe("はずす");
+  });
+
+  it("ストーリーの部屋では、「CPU を いれる」を出さない（敵はステージで決まる）", () => {
+    expect(cpuAddButton(lobby([human(0, "あき")], { mode: "story" }), "あき").shown).toBe(false);
   });
 
   it("CPU の行のボタンは小さくし、参加者の一覧の行の高さをふやさない", () => {

@@ -1,6 +1,7 @@
 // 画面の文言と、表示用の小さな関数。DOM は使わない（テストから読み込むため）
 import type { CpuLevel } from "../game/cpu";
 import type { StageChoice } from "../game/stages";
+import type { IslandId } from "../game/story";
 import type { Curse, ItemKind, RoundResult } from "../game/types";
 import type { Rarity } from "./items-guide";
 import { CONFIG } from "../shared/config";
@@ -16,6 +17,9 @@ const STAGE_TEXT: Record<StageChoice, string> = {
 
 /** CPU の強さの名前 */
 const CPU_LEVEL_TEXT: Record<CpuLevel, string> = { easy: "やさしい", normal: "ふつう", hard: "つよい" };
+
+/** ストーリーの島の名前。島を足したら、ここに書かないと型チェックで分かる */
+const ISLAND_TEXT: Record<IslandId, string> = { forest: "もりの しま" };
 
 /** 待機画面のアイテムの説明。小学生が読めるように、漢字を使わず短くする。アイテムを足したら、ここに書かないと型チェックで分かる */
 const ITEM_TEXT: Record<ItemKind, string> = {
@@ -90,10 +94,21 @@ export const TEXT = {
     fastFeet: "あしが はやい",
   },
   installIos: "きょうゆう メニューの「ホームがめんに ついか」で ホームがめんに おけるよ",
+  story: "ストーリー",
+  storyGo: "はじめる",
+  islands: ISLAND_TEXT,
+  storyClear: "クリア！",
+  storyFail: "ざんねん…",
+  storyReset: "きろくを けす",
+  storyResetAsk: "ストーリーの きろくを けす？",
+  storyResetYes: "けす",
 } as const;
 
 /** slot 0〜3 の色（あか、あお、きいろ、みどり） */
 export const SLOT_COLORS = ["#e5484d", "#3e63dd", "#f5c400", "#30a46c"] as const;
+
+/** ストーリーの敵の色。人の4色と見分けられる、むらさき */
+export const ENEMY_COLOR = "#7b4fb8";
 
 /** 秒を切り上げて「分:秒」 */
 export function formatTime(ms: number): string {
@@ -130,3 +145,6 @@ export const throwLeftText = (n: number) => `のこり ${n}こ`;
 
 /** 自分の状態の字。1行目に名前、2行目に残りの秒 */
 export const curseText = (kind: Curse, seconds: number) => `${TEXT.curses[kind]}\nのこり ${seconds}びょう`;
+
+/** ストーリーの、生きている敵の数 */
+export const enemiesLeftText = (n: number) => `てき のこり ${n}`;

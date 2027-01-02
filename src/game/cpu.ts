@@ -47,9 +47,10 @@ const idle = (): PlayerInput => ({ dir: null, bomb: false, detonate: false, thro
 
 /**
  * CPU の入力。スマホから届く入力と同じ形なので、ゲームの決まりは人と CPU を区別しない。
- * 考えるのは強さごとに決まった回数に1回で、間は前の向きを押し続ける
+ * 考えるのは強さごとに決まった回数に1回で、間は前の向きを押し続ける。
+ * foes は、ねらう相手の id（ストーリーの敵は人だけをねらう）。渡さないときは、自分以外の全員をねらう
  */
-export function cpuInput(s: RoundState, id: string, level: CpuLevel, rng: () => number, mem: CpuMemory): PlayerInput {
+export function cpuInput(s: RoundState, id: string, level: CpuLevel, rng: () => number, mem: CpuMemory, foes?: ReadonlySet<string>): PlayerInput {
   const p = s.players.find((q) => q.id === id);
   if (!p || !p.alive || s.result) {
     mem.wait = 0;
@@ -62,7 +63,7 @@ export function cpuInput(s: RoundState, id: string, level: CpuLevel, rng: () => 
   }
   const rule = LEVELS[level];
   mem.wait = rule.thinkTicks - 1;
-  const out = think(s, p, rule, rng);
+  const out = think(s, p, rule, rng, foes);
   mem.dir = out.dir;
   return out;
 }
@@ -169,7 +170,7 @@ function canPlace(s: RoundState, p: Player, idx: number): boolean {
   return !(p.punch && s.bombs.some((b) => b.x === p.x + d.dx && b.y === p.y + d.dy));
 }
 
-function think(s: RoundState, p: Player, rule: LevelRule, rng: () => number): PlayerInput {
+function think(s: RoundState, p: Player, rule: LevelRule, rng: () => number, foes?: ReadonlySet<string>): PlayerInput {
   const w = s.width;
   const out = idle();
   // 向きが使われるのは、マスに着いたとき。歩いている途中なら、着くマスから考える
@@ -179,7 +180,9 @@ function think(s: RoundState, p: Player, rule: LevelRule, rng: () => number): Pl
   const here = fy * w + fx;
   const startMs = p.move ? Math.max(0, ms - p.move.progressMs) : 0;
   const now = currentTile(p);
-  const enemies = new Set(s.players.filter((q) => q.alive && q.id !== p.id).map((q) => currentTile(q)).map((t) => t.y * w + t.x));
+  const enemies = new Set(
+    s.players.filter((q) => q.alive && q.id !== p.id && (!foes || foes.has(q.id))).map((q) => currentTile(q)).map((t) => t.y * w + t.x),
+  );
   const avoid = new Set(s.items.filter((it) => rule.avoid.includes(it.kind)).map((it) => it.y * w + it.x));
   const danger = dangerMap(s, p.id);
   const isSafe = (idx: number) => !danger.has(idx) && s.tiles[idx] === "floor";

@@ -41,16 +41,17 @@ export type JoinResult = { ok: true; member: Member; rejoined: boolean } | { ok:
 
 /**
  * connected: いまつながっている人。reserved: 試合に出ていて、いまは切れている人と、CPU。
+ * max は入れる人数（ストーリーの部屋は2人）。渡さないときは4人
  */
 export function joinLobby(
   connected: Member[],
   reserved: Member[],
-  req: { token: string; name: string; newPlayerId: string; now: number; matchRunning: boolean },
+  req: { token: string; name: string; newPlayerId: string; now: number; matchRunning: boolean; max?: number },
 ): JoinResult {
   const occupied = [...connected, ...reserved];
   const same = occupied.find((m) => m.token === req.token);
   if (same) return { ok: true, member: same, rejoined: true };
-  if (occupied.length >= CONFIG.MAX_PLAYERS) return { ok: false, reason: "full" };
+  if (occupied.length >= (req.max ?? CONFIG.MAX_PLAYERS)) return { ok: false, reason: "full" };
 
   const used = new Set(occupied.map((m) => m.slot));
   let slot = 0;
@@ -69,9 +70,9 @@ export function hostOf(connected: Member[]): string | null {
   return first.playerId;
 }
 
-/** cpus は、待機画面に入っている CPU の数 */
-export function canStart(connected: Member[], requesterId: string, matchRunning: boolean, cpus = 0): boolean {
-  return !matchRunning && connected.length + cpus >= CONFIG.MIN_PLAYERS && hostOf(connected) === requesterId;
+/** cpus は、待機画面に入っている CPU の数。min はスタートに要る人数（ストーリーは1人） */
+export function canStart(connected: Member[], requesterId: string, matchRunning: boolean, cpus = 0, min: number = CONFIG.MIN_PLAYERS): boolean {
+  return !matchRunning && connected.length + cpus >= min && hostOf(connected) === requesterId;
 }
 
 /** 前後の空白を除き、6文字（コードポイント）まで。空なら「ななし」 */

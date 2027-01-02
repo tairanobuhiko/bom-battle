@@ -18,6 +18,7 @@
       <h1 class="title logo"><img src="/images/title-logo.webp" alt="ボムバトル" width="768" height="512"></h1>
       <button id="btn-create" class="big" data-text="create"></button>
       <button id="btn-join" class="big" data-text="join"></button>
+      <button id="btn-story" class="big" data-text="story"></button>
       <button id="btn-install" class="small" data-text="install" hidden></button>
       <p id="install-howto" class="install-howto" data-text="installIos" hidden></p>
       <a id="link-about" class="about-link" href="/about" data-text="about"></a>
@@ -45,6 +46,7 @@
       <div class="row-buttons">
         <button id="btn-items" class="small" data-text="itemsOpen"></button>
         <button id="btn-leave-lobby" class="small" data-text="leave"></button>
+        <button id="btn-story-reset" class="tiny" data-text="storyReset" hidden></button>
       </div>
     </section>
 
@@ -81,6 +83,15 @@
         <div class="row-buttons">
           <button id="btn-leave-no" class="small stay" data-text="leaveNo"></button>
           <button id="btn-leave-yes" class="small" data-text="leaveYes"></button>
+        </div>
+      </div>
+    </div>
+    <div id="reset-dialog" class="dialog" hidden>
+      <div class="dialog-box">
+        <p data-text="storyResetAsk"></p>
+        <div class="row-buttons">
+          <button id="btn-reset-no" class="small stay" data-text="leaveNo"></button>
+          <button id="btn-reset-yes" class="small" data-text="storyResetYes"></button>
         </div>
       </div>
     </div>

@@ -1,13 +1,15 @@
 import QRCode from "qrcode";
 import type { LobbyMember, ServerMessage } from "../shared/protocol";
-import { SLOT_NAMES } from "../shared/config";
-import { hudTimer, SLOT_COLORS, TEXT } from "./text";
+import { CONFIG, SLOT_NAMES } from "../shared/config";
+import { enemiesLeftText, hudTimer, SLOT_COLORS, TEXT } from "./text";
 import { drawCurseBadge, drawItemIcon, type Pen } from "./icons";
 import { itemGuide } from "./items-guide";
 import { soundButtonShown } from "./sound-events";
 import { stageButtons } from "./stage-view";
 import { cpuAddButton, cpuControls, type CpuActions } from "./cpu-view";
+import { storyStageButtons } from "./story-view";
 import type { StageChoice } from "../game/stages";
+import { ISLANDS, STORY_STAGES } from "../game/story";
 
 export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -29,6 +31,7 @@ export function showScreen(name: ScreenName): void {
   if (name !== current) {
     $("leave-dialog").hidden = true;
     $("items-dialog").hidden = true;
+    $("reset-dialog").hidden = true;
   }
   current = name;
   for (const s of ["top", "name", "lobby", "game", "result"] as const) $(`screen-${s}`).hidden = s !== name;
@@ -48,12 +51,12 @@ export function showOverlay(text: string | null): void {
   el.textContent = text ?? "";
 }
 
-/** 名前の画面。create なら部屋番号の欄を隠す */
-export function showNameScreen(mode: "create" | "join", code: string, savedName: string): void {
-  $("code-field").hidden = mode === "create";
+/** 名前の画面。部屋に入るとき（join）だけ、部屋番号の欄を出す */
+export function showNameScreen(mode: "create" | "join" | "story", code: string, savedName: string): void {
+  $("code-field").hidden = mode !== "join";
   $<HTMLInputElement>("input-code").value = code;
   $<HTMLInputElement>("input-name").value = savedName;
-  $("btn-go").textContent = mode === "create" ? TEXT.create : TEXT.join;
+  $("btn-go").textContent = { create: TEXT.create, join: TEXT.join, story: TEXT.storyGo }[mode];
   showScreen("name");
 }
 
@@ -86,7 +89,32 @@ function button(text: string, onClick: () => void, disabled = false): HTMLButton
   return btn;
 }
 
-export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void, onStage: (stage: StageChoice) => void, onCpu: CpuActions): void {
+/** ストーリーの待機画面で使う。cleared は、このスマホでクリアしたステージの数 */
+export interface StoryActions {
+  cleared: number;
+  choose(stage: number): void;
+}
+
+/** 待機画面のステージのボタン。選んであるものに印をつける */
+function choiceButton(text: string, selected: boolean, disabled: boolean, onClick: () => void): HTMLButtonElement {
+  const btn = button(text, onClick, disabled);
+  btn.classList.toggle("selected", selected);
+  btn.setAttribute("aria-pressed", String(selected));
+  return btn;
+}
+
+export function renderLobby(
+  l: Lobby,
+  selfId: string | null,
+  onStart: () => void,
+  onStage: (stage: StageChoice) => void,
+  onCpu: CpuActions,
+  onStory: StoryActions,
+): void {
+  const story = l.mode === "story";
+  // ストーリーの待機画面は、背景を地図の絵にする（CSS）
+  $("screen-lobby").classList.toggle("story", story);
+  $("btn-story-reset").hidden = !story;
   $("lobby-code").textContent = l.code;
   const url = `${location.origin}/r/${l.code}`;
   if (qrFor !== url) {
@@ -117,8 +145,24 @@ export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void
   $("lobby-waiting").hidden = !me?.waiting;
   const start = $<HTMLButtonElement>("btn-start");
   start.hidden = l.hostId !== selfId;
-  start.disabled = l.playing || l.members.filter((m) => m.connected).length < 2;
+  // ストーリーは1人でもスタートできる
+  start.disabled = l.playing || l.members.filter((m) => m.connected).length < (story ? 1 : CONFIG.MIN_PLAYERS);
   start.onclick = onStart;
+
+  if (story) {
+    // 島の名前のあとに、その島のステージのボタン（1-1 など）を並べる
+    const buttons = storyStageButtons(l, selfId, onStory.cleared);
+    $("stage-choices").replaceChildren(
+      ...ISLANDS.flatMap((island) => {
+        const label = document.createElement("span");
+        label.className = "label";
+        label.textContent = TEXT.islands[island];
+        const mine = buttons.filter((b) => STORY_STAGES[b.stage].island === island);
+        return [label, ...mine.map((b) => choiceButton(b.label, b.selected, b.disabled, () => onStory.choose(b.stage)))];
+      }),
+    );
+    return;
+  }
 
   // 「ステージ」の文字は、ボタンの並びの先頭に置く（見出しの行を足すと、4人いるときに背の低いスマホで下がはみ出す）
   const label = document.createElement("span");
@@ -126,16 +170,7 @@ export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void
   label.textContent = TEXT.stageLabel;
   $("stage-choices").replaceChildren(
     label,
-    ...stageButtons(l, selfId).map((b) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = b.label;
-      btn.disabled = b.disabled;
-      btn.classList.toggle("selected", b.selected);
-      btn.setAttribute("aria-pressed", String(b.selected));
-      btn.onclick = () => onStage(b.stage);
-      return btn;
-    }),
+    ...stageButtons(l, selfId).map((b) => choiceButton(b.label, b.selected, b.disabled, () => onStage(b.stage))),
   );
 }
 
@@ -151,6 +186,14 @@ export function renderHud(members: LobbyMember[], scores: Record<string, number>
         return span;
       }),
   );
+  $("hud-timer").textContent = hudTimer(elapsedMs);
+}
+
+/** ストーリーのゲーム画面の上: 残りの敵の数と、残り時間 */
+export function renderStoryHud(enemies: number, elapsedMs: number): void {
+  const span = document.createElement("span");
+  span.textContent = enemiesLeftText(enemies);
+  $("hud-scores").replaceChildren(span);
   $("hud-timer").textContent = hudTimer(elapsedMs);
 }
 

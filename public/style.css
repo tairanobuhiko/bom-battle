@@ -52,6 +52,8 @@ button:disabled { opacity: 0.4; }
    中身は上下の auto の余白で真ん中に寄せる（はみ出したときに、上の部屋番号が切れないように） */
 /* 名前を入れる画面、待機画面、結果画面の背景。ホーム画面の絵に薄い黒を重ねて、字とボタンを読みやすくする */
 body:has(#screen-name:not([hidden]), #screen-lobby:not([hidden]), #screen-result:not([hidden])) { background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), #0b4f55 url("/images/home-background.webp") center bottom / cover no-repeat; }
+/* ストーリーの待機画面: 地図の絵を敷く。字とボタンが読めるように、薄い黒を重ねる */
+body:has(#screen-lobby.story:not([hidden])) { background: linear-gradient(rgba(0, 0, 0, 0.45), rgba(0, 0, 0, 0.45)), #2bb5a8 url("/images/story-map.webp") center bottom / cover no-repeat; }
 #screen-lobby { justify-content: flex-start; gap: 12px; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
 #screen-lobby > :first-child { margin-top: auto; }
 #screen-lobby > :last-child { margin-bottom: auto; }
