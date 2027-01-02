@@ -325,3 +325,121 @@ describe("ステージを選ぶ（stage）", () => {
     expect(lastLobby(again).stage).toBe("normal");
   });
 });
+
+describe("CPU と対戦する（cpuAdd・cpuLevel・cpuRemove）", () => {
+  const lastLobby = (s: { messages: ServerMessage[] }) => s.messages.filter((m): m is Lobby => m.t === "lobby").at(-1)!;
+  const savedCpus = (code: string) =>
+    runInDurableObject(roomStub(code), (_room: Room, state: DurableObjectState) => state.storage.kv.get("cpus"));
+  const cpusIn = (l: Lobby) => l.members.filter((m) => m.cpu).map((m) => ({ slot: m.slot, name: m.name, cpu: m.cpu, connected: m.connected }));
+
+  it("ホストが入れると、空いている一番小さい席に「ふつう」の CPU が座り、全員の待機画面に届く。保存にも残る（眠っても消えない）", async () => {
+    const { a, b } = await twoPlayers("1033");
+    a.send({ t: "cpuAdd" });
+    const l = (await b.next(isLobby((x) => x.members.length === 3))) as Lobby;
+    expect(cpusIn(l)).toEqual([{ slot: 2, name: "CPU3", cpu: "normal", connected: true }]);
+    expect(await savedCpus("1033")).toEqual([{ slot: 2, level: "normal" }]);
+  });
+
+  it("ホストは、CPU の強さを変えたり、はずしたりできる", async () => {
+    const a = await openSocket("1034", { create: true });
+    await join(a, "ta", "あき");
+    a.send({ t: "cpuAdd" });
+    await a.next(isLobby((l) => l.members.length === 2));
+    a.send({ t: "cpuLevel", slot: 1, level: "hard" });
+    await a.next(isLobby((l) => l.members.some((m) => m.cpu === "hard")));
+    a.send({ t: "cpuRemove", slot: 1 });
+    await a.next(isLobby((l) => l.members.length === 1));
+    expect(await savedCpus("1034")).toEqual([]);
+  });
+
+  it("ホスト以外が押しても、変わらない", async () => {
+    const { a, b } = await twoPlayers("1035");
+    a.send({ t: "cpuAdd" });
+    await b.next(isLobby((l) => l.members.length === 3));
+    b.send({ t: "cpuAdd" });
+    b.send({ t: "cpuLevel", slot: 2, level: "easy" });
+    b.send({ t: "cpuRemove", slot: 2 });
+    await sleep(300);
+    expect(cpusIn(lastLobby(a))).toEqual([{ slot: 2, name: "CPU3", cpu: "normal", connected: true }]);
+  });
+
+  it("知らない強さや、ない席には bad_message を返す", async () => {
+    const a = await openSocket("1036", { create: true });
+    await join(a, "ta");
+    a.send({ t: "cpuAdd" });
+    await a.next(isLobby((l) => l.members.length === 2));
+    a.send(JSON.stringify({ t: "cpuLevel", slot: 1, level: "oni" }));
+    expect(await a.next((m) => m.t === "error")).toEqual({ t: "error", reason: "bad_message" });
+    a.send(JSON.stringify({ t: "cpuRemove", slot: 4 }));
+    expect(await a.next((m) => m.t === "error")).toEqual({ t: "error", reason: "bad_message" });
+  });
+
+  it("CPU で席が埋まると、あとから来た人は入れない。CPU もそれ以上入らない", async () => {
+    const a = await openSocket("1037", { create: true });
+    await join(a, "ta");
+    for (let i = 0; i < 4; i++) a.send({ t: "cpuAdd" });
+    await a.next(isLobby((l) => l.members.length === 4));
+    await sleep(200);
+    expect(lastLobby(a).members.length).toBe(4);
+    const b = await openSocket("1037");
+    b.send({ t: "join", token: "tb", name: "ぶん" });
+    expect(await b.next((m) => m.t === "error")).toEqual({ t: "error", reason: "full" });
+  });
+
+  it("CPU がいれば、1人でもスタートでき、CPU は自分で動く", async () => {
+    const a = await openSocket("1038", { create: true });
+    const aid = await join(a, "ta", "あき");
+    a.send({ t: "cpuAdd" });
+    await a.next(isLobby((l) => l.members.length === 2));
+    a.send({ t: "start" });
+    const first = (await a.next(isState())) as State;
+    expect(first.round.players.map((p) => p.id)).toEqual([aid, "cpu-1"]);
+    // 試合中も、待機画面の CPU は1人（切れている人として、もう1度数えない）
+    expect(lastLobby(a)).toMatchObject({ playing: true, members: [{ slot: 0 }, { slot: 1, cpu: "normal", connected: true }] });
+    expect(lastLobby(a).members.length).toBe(2);
+    const cpuAt = (s: State) => s.round.players.find((p) => p.id === "cpu-1")!;
+    const start = cpuAt(first);
+    const moved = (await a.next(isState((s) => cpuAt(s).x !== start.x || cpuAt(s).y !== start.y), 3000)) as State;
+    expect(cpuAt(moved).alive).toBe(true);
+  });
+
+  it("試合中は、CPU を入れられない", async () => {
+    const { a, b } = await twoPlayers("1039");
+    a.send({ t: "start" });
+    await b.next(isState());
+    a.send({ t: "cpuAdd" });
+    await sleep(300);
+    expect(cpusIn(lastLobby(b))).toEqual([]);
+    expect(await savedCpus("1039")).toBeUndefined();
+  });
+
+  it("CPU とだけ遊んでいた人が抜けると、試合は止まる", async () => {
+    const a = await openSocket("1040", { create: true });
+    await join(a, "ta");
+    const b = await openSocket("1040");
+    await join(b, "tb");
+    a.send({ t: "cpuAdd" });
+    await a.next(isLobby((l) => l.members.length === 3));
+    a.send({ t: "start" });
+    await b.next(isState());
+    a.send({ t: "leave" });
+    await sleep(200);
+    expect(await runInDurableObject(roomStub("1040"), (room: Room) => room.isTicking())).toBe(true); // 人（ぶん）と CPU が残る
+    b.send({ t: "leave" });
+    await sleep(200);
+    expect(await runInDurableObject(roomStub("1040"), (room: Room) => room.isTicking())).toBe(false);
+  });
+
+  it("全員が抜けたあとに同じ番号で部屋を作り直すと、CPU はいない", async () => {
+    const a = await openSocket("1041", { create: true });
+    await join(a, "ta");
+    a.send({ t: "cpuAdd" });
+    await a.next(isLobby((l) => l.members.length === 2));
+    a.close();
+    await sleep(200);
+    const again = await openSocket("1041", { create: true });
+    await join(again, "td", "しの");
+    await again.next(isLobby(() => true));
+    expect(lastLobby(again).members.map((m) => m.name)).toEqual(["しの"]);
+  });
+});

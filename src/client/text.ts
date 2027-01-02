@@ -1,4 +1,5 @@
 // 画面の文言と、表示用の小さな関数。DOM は使わない（テストから読み込むため）
+import type { CpuLevel } from "../game/cpu";
 import type { StageChoice } from "../game/stages";
 import type { Curse, ItemKind, RoundResult } from "../game/types";
 import type { Rarity } from "./items-guide";
@@ -12,6 +13,9 @@ const STAGE_TEXT: Record<StageChoice, string> = {
   max: "みんな さいきょう",
   random: "おまかせ",
 };
+
+/** CPU の強さの名前 */
+const CPU_LEVEL_TEXT: Record<CpuLevel, string> = { easy: "やさしい", normal: "ふつう", hard: "つよい" };
 
 /** 待機画面のアイテムの説明。小学生が読めるように、漢字を使わず短くする。アイテムを足したら、ここに書かないと型チェックで分かる */
 const ITEM_TEXT: Record<ItemKind, string> = {
@@ -67,6 +71,9 @@ export const TEXT = {
   leaveNo: "やめる",
   stageLabel: "ステージ",
   stages: STAGE_TEXT,
+  cpuAdd: "CPU を いれる",
+  cpuRemove: "はずす",
+  cpuLevels: CPU_LEVEL_TEXT,
   itemsOpen: "アイテムの せつめい",
   itemsTitle: "アイテムの せつめい",
   itemBad: "とると そん",

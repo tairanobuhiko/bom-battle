@@ -6,6 +6,7 @@ import { drawCurseBadge, drawItemIcon, type Pen } from "./icons";
 import { itemGuide } from "./items-guide";
 import { soundButtonShown } from "./sound-events";
 import { stageButtons } from "./stage-view";
+import { cpuAddButton, cpuControls, type CpuActions } from "./cpu-view";
 import type { StageChoice } from "../game/stages";
 
 export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
@@ -75,7 +76,17 @@ function memberItem(m: LobbyMember, extra = ""): HTMLLIElement {
 }
 
 let qrFor = "";
-export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void, onStage: (stage: StageChoice) => void): void {
+/** ボタンを作る。押したときの音は、ページ全体のタップの受け取りで鳴らす */
+function button(text: string, onClick: () => void, disabled = false): HTMLButtonElement {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.textContent = text;
+  btn.disabled = disabled;
+  btn.onclick = onClick;
+  return btn;
+}
+
+export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void, onStage: (stage: StageChoice) => void, onCpu: CpuActions): void {
   $("lobby-code").textContent = l.code;
   const url = `${location.origin}/r/${l.code}`;
   if (qrFor !== url) {
@@ -83,7 +94,24 @@ export function renderLobby(l: Lobby, selfId: string | null, onStart: () => void
     void QRCode.toCanvas($<HTMLCanvasElement>("lobby-qr"), url, { width: 180, margin: 2 });
   }
   const list = $("lobby-members");
-  list.replaceChildren(...l.members.map((m) => memberItem(m, m.waiting ? `（${TEXT.waiting}）` : "")));
+  // CPU の行には、強さのボタン（押すたびに変わる）と、ホストにだけ「はずす」を出す
+  const rows = l.members.map((m) => {
+    const li = memberItem(m, m.waiting ? `（${TEXT.waiting}）` : "");
+    const c = cpuControls(m, l, selfId);
+    if (c) {
+      li.append(button(c.label, () => onCpu.level(c.slot, c.next), !c.editable));
+      if (c.editable) li.append(button(TEXT.cpuRemove, () => onCpu.remove(c.slot)));
+    }
+    return li;
+  });
+  // 席が空いていれば、一覧の最後に「CPU を いれる」を出す（ホストだけ）
+  const add = cpuAddButton(l, selfId);
+  if (add.shown) {
+    const li = document.createElement("li");
+    li.append(button(TEXT.cpuAdd, onCpu.add, add.disabled));
+    rows.push(li);
+  }
+  list.replaceChildren(...rows);
 
   const me = l.members.find((m) => m.playerId === selfId);
   $("lobby-waiting").hidden = !me?.waiting;

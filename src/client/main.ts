@@ -229,6 +229,11 @@ function onMessage(m: ServerMessage): void {
           track("match_start");
         },
         (stage) => app.conn?.send({ t: "stage", stage }),
+        {
+          add: () => app.conn?.send({ t: "cpuAdd" }),
+          level: (slot, level) => app.conn?.send({ t: "cpuLevel", slot, level }),
+          remove: (slot) => app.conn?.send({ t: "cpuRemove", slot }),
+        },
       );
       // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときなど）、ロビーへ
       if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {

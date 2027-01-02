@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { cpuInput, isCpuLevel, newCpuMemory, type CpuLevel, type CpuMemory } from "../game/cpu";
 import { createMatch, removeFromMatch, tickMatch, type MatchState } from "../game/match";
 import { mulberry32 } from "../game/rng";
 import { toPublicRound } from "../game/round";
@@ -7,7 +8,7 @@ import type { Dir, PlayerInput } from "../game/types";
 import { CONFIG } from "../shared/config";
 import type { ClientMessage, LobbyMember, ServerMessage } from "../shared/protocol";
 import type { Env } from "./env";
-import { canStart, hostOf, joinLobby, normalizeName, type Member } from "./lobby";
+import { addCpu, canStart, cpuMember, hostOf, joinLobby, normalizeName, type CpuSeat, type Member } from "./lobby";
 
 /** 接続ごとに持たせる情報。休止から起きても、ここから参加者を作り直せる */
 interface Attachment {
@@ -20,6 +21,8 @@ const WS_PATH = /^\/api\/rooms\/(\d{4})\/ws$/;
 
 /** 選んだステージを保存する名前 */
 const STAGE_KEY = "stage";
+/** 待機画面で入れた CPU を保存する名前 */
+const CPUS_KEY = "cpus";
 
 /** 部屋サーバー。部屋番号ごとに1つ動き、当たり判定と勝ち負けをすべて決める */
 export class Room extends DurableObject<Env> {
@@ -27,6 +30,8 @@ export class Room extends DurableObject<Env> {
   /** 試合に出ている人（切れている人も含む） */
   private participants: Member[] = [];
   private inputs: Record<string, PlayerInput> = {};
+  /** 試合に出ている CPU が、更新をまたいで覚えておくこと */
+  private cpuMemory: Record<string, CpuMemory> = {};
   private timer: ReturnType<typeof setInterval> | null = null;
   private rng = mulberry32(crypto.getRandomValues(new Uint32Array(1))[0]);
 
@@ -69,6 +74,12 @@ export class Room extends DurableObject<Env> {
         return this.onStart(ws);
       case "stage":
         return this.onStage(ws, msg.stage);
+      case "cpuAdd":
+        return this.onCpu(ws, (cpus, humans) => addCpu(humans, cpus));
+      case "cpuLevel":
+        return this.onCpu(ws, (cpus) => cpus.map((c) => (c.slot === msg.slot ? { ...c, level: msg.level } : c)));
+      case "cpuRemove":
+        return this.onCpu(ws, (cpus) => cpus.filter((c) => c.slot !== msg.slot));
       case "input":
         return this.onInput(ws, msg.dir, false);
       case "bomb":
@@ -114,7 +125,8 @@ export class Room extends DurableObject<Env> {
       if (this.inputs[old.member.playerId]) this.inputs[old.member.playerId] = idleInput();
     }
     const connected = others.filter((s) => s.member.token !== msg.token).map((s) => s.member);
-    const reserved = [...this.reservedFrom(connected), ...replaced.map((s) => s.member)];
+    // CPU の席も埋まっているものとして数える
+    const reserved = [...this.reservedFrom(connected), ...replaced.map((s) => s.member), ...this.cpuMembers()];
 
     const result = joinLobby(connected, reserved, {
       token: msg.token,
@@ -128,8 +140,11 @@ export class Room extends DurableObject<Env> {
       ws.close(4001, "full");
       return;
     }
-    // 部屋を作った人が入ったとき（ほかに誰もいない）は、前にこの番号を使ったときのステージを消す
-    if (others.length === 0) this.ctx.storage.kv.delete(STAGE_KEY);
+    // 部屋を作った人が入ったとき（ほかに誰もいない）は、前にこの番号を使ったときのステージと CPU を消す
+    if (others.length === 0) {
+      this.ctx.storage.kv.delete(STAGE_KEY);
+      this.ctx.storage.kv.delete(CPUS_KEY);
+    }
     ws.serializeAttachment({ code: att.code, member: result.member } satisfies Attachment);
     this.send(ws, { t: "welcome", playerId: result.member.playerId });
     this.broadcastLobby();
@@ -178,13 +193,15 @@ export class Room extends DurableObject<Env> {
     const me = attachmentOf(ws)?.member;
     if (!me) return;
     const joined = this.joined();
-    if (!canStart(joined.map((s) => s.member), me.playerId, this.match !== null)) return;
+    const cpus = this.cpuMembers();
+    if (!canStart(joined.map((s) => s.member), me.playerId, this.match !== null, cpus.length)) return;
 
     for (const s of joined) {
       if (s.member.waiting) s.ws.serializeAttachment({ code: s.code, member: { ...s.member, waiting: false } } satisfies Attachment);
     }
-    this.participants = joined.map((s) => ({ ...s.member, waiting: false })).sort((a, b) => a.slot - b.slot);
+    this.participants = [...joined.map((s) => ({ ...s.member, waiting: false })), ...cpus].sort((a, b) => a.slot - b.slot);
     this.inputs = Object.fromEntries(this.participants.map((p) => [p.playerId, idleInput()]));
+    this.cpuMemory = Object.fromEntries(cpus.map((c) => [c.playerId, newCpuMemory()]));
     this.match = createMatch(
       this.participants.map((p) => p.playerId),
       this.rng,
@@ -200,6 +217,29 @@ export class Room extends DurableObject<Env> {
     if (!me || this.match || hostOf(this.joined().map((s) => s.member)) !== me.playerId) return;
     this.ctx.storage.kv.put(STAGE_KEY, stage);
     this.broadcastLobby();
+  }
+
+  /**
+   * ホストだけが、試合をしていない間に CPU を入れたり、強さを変えたり、はずしたりできる。
+   * change は、今の CPU の席と、つながっている人から、新しい CPU の席を作る（変えられないときは null）
+   */
+  private onCpu(ws: WebSocket, change: (cpus: CpuSeat[], humans: Member[]) => CpuSeat[] | null): void {
+    const me = attachmentOf(ws)?.member;
+    const humans = this.joined().map((s) => s.member);
+    if (!me || this.match || hostOf(humans) !== me.playerId) return;
+    const next = change(this.cpuSeats(), humans);
+    if (!next) return;
+    this.ctx.storage.kv.put(CPUS_KEY, next);
+    this.broadcastLobby();
+  }
+
+  /** 待機画面に入っている CPU（保存から読む。部屋のサーバーが眠っても消えないように） */
+  private cpuSeats(): CpuSeat[] {
+    return this.ctx.storage.kv.get<CpuSeat[]>(CPUS_KEY) ?? [];
+  }
+
+  private cpuMembers(): Member[] {
+    return this.cpuSeats().map(cpuMember);
   }
 
   /** 選んであるステージ。選んでいなければ、いつもの */
@@ -226,6 +266,10 @@ export class Room extends DurableObject<Env> {
 
   private tick(): void {
     if (!this.match) return this.stopMatch();
+    // CPU の入力は、スマホから届く入力と同じ形で、更新のたびに作る
+    for (const p of this.participants) {
+      if (p.cpu) this.inputs[p.playerId] = cpuInput(this.match.round, p.playerId, p.cpu, this.rng, this.cpuMemory[p.playerId]);
+    }
     const events = tickMatch(this.match, this.inputs, this.rng);
     // ボム、爆発、投げ込みの操作は1回だけ使う
     for (const input of Object.values(this.inputs)) {
@@ -256,6 +300,7 @@ export class Room extends DurableObject<Env> {
     this.match = null;
     this.participants = [];
     this.inputs = {};
+    this.cpuMemory = {};
     for (const s of this.joined()) {
       if (s.member.waiting) s.ws.serializeAttachment({ code: s.code, member: { ...s.member, waiting: false } } satisfies Attachment);
     }
@@ -274,11 +319,11 @@ export class Room extends DurableObject<Env> {
     return list;
   }
 
-  /** 試合に出ていて、いまは切れている人 */
+  /** 試合に出ていて、いまは切れている人（CPU はふくめない） */
   private reservedFrom(connected: Member[]): Member[] {
     if (!this.match) return [];
     const ids = new Set(connected.map((m) => m.playerId));
-    return this.participants.filter((p) => !ids.has(p.playerId));
+    return this.participants.filter((p) => !p.cpu && !ids.has(p.playerId));
   }
 
   private broadcastLobby(exclude?: WebSocket): void {
@@ -288,6 +333,7 @@ export class Room extends DurableObject<Env> {
     const members: LobbyMember[] = [
       ...connected.map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: true, waiting: m.waiting })),
       ...this.reservedFrom(connected).map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: false, waiting: false })),
+      ...this.cpuMembers().map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: true, waiting: false, cpu: m.cpu })),
     ].sort((a, b) => a.slot - b.slot);
     const msg: ServerMessage = { t: "lobby", code: joined[0].code, hostId: hostOf(connected), members, playing: this.match !== null, stage: this.stage() };
     for (const s of joined) this.send(s.ws, msg);
@@ -349,6 +395,12 @@ function parseMessage(raw: string | ArrayBuffer): ClientMessage | null {
       return { t: "start" };
     case "stage":
       return isStageChoice(m.stage) ? { t: "stage", stage: m.stage } : null;
+    case "cpuAdd":
+      return { t: "cpuAdd" };
+    case "cpuLevel":
+      return isCoord(m.slot, CONFIG.MAX_PLAYERS) && isCpuLevel(m.level) ? { t: "cpuLevel", slot: m.slot, level: m.level as CpuLevel } : null;
+    case "cpuRemove":
+      return isCoord(m.slot, CONFIG.MAX_PLAYERS) ? { t: "cpuRemove", slot: m.slot } : null;
     case "leave":
       return { t: "leave" };
     default:

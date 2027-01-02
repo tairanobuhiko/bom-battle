@@ -1,3 +1,4 @@
+import type { CpuLevel } from "../game/cpu";
 import type { MatchState } from "../game/match";
 import type { PublicRound } from "../game/round";
 import type { StageChoice } from "../game/stages";
@@ -15,6 +16,12 @@ export type ClientMessage =
   | { t: "start" }
   /** ホストが待機画面でステージを選ぶ。試合中は受け付けない */
   | { t: "stage"; stage: StageChoice }
+  /** ホストが待機画面で、空いている一番小さい席に CPU を入れる。試合中は受け付けない（下の2つも同じ） */
+  | { t: "cpuAdd" }
+  /** ホストが、その席の CPU の強さを変える */
+  | { t: "cpuLevel"; slot: number; level: CpuLevel }
+  /** ホストが、その席の CPU をはずす */
+  | { t: "cpuRemove"; slot: number }
   /** 自分で部屋を抜ける。電波が弱くて切れただけのときは送らない（席を取っておく） */
   | { t: "leave" };
 
@@ -24,6 +31,8 @@ export interface LobbyMember {
   slot: number;
   connected: boolean;
   waiting: boolean;
+  /** CPU の強さ。人のときはない */
+  cpu?: CpuLevel;
 }
 
 /** 部屋サーバーからスマホへ */
