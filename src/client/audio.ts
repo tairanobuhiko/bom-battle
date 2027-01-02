@@ -188,6 +188,11 @@ export function createAudio(deps: AudioDeps = browserAudioDeps()): Sound {
       tone(seBus!, "triangle", 784, 784, at, 0.08, 0.5);
       tone(seBus!, "triangle", 1047, 1047, at + 0.09, 0.12, 0.5);
     },
+    // ボタンの音。アイテムの音より短く高い「ピロッ」
+    tap: (at) => {
+      tone(seBus!, "triangle", 1760, 1760, at, 0.03, 0.45);
+      tone(seBus!, "triangle", 2349, 2349, at + 0.035, 0.04, 0.45);
+    },
   };
 
   /** 差し替えの音を1回鳴らす（loop なら、止めるまでくり返す） */

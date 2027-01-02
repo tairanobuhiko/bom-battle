@@ -13,7 +13,7 @@ import {
   showNameScreen, showOverlay, showScreen,
 } from "./screens";
 import { confettiDone, confettiFor, drawConfetti, type Piece } from "./confetti";
-import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "./sound-events";
+import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds, tapSound } from "./sound-events";
 import { championText, curseText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
 import { curseHint } from "./curse";
 import { startAnalytics, type AnalyticsEnv } from "./analytics";
@@ -382,6 +382,13 @@ function init(): void {
     showSound();
   };
   showSound();
+  // ボタンを押したときの音。ボタンそれぞれの処理（音のオンとオフの切り替えも）のあとに鳴らす。
+  // 押せないボタン（disabled）は click が起きないので鳴らない
+  document.addEventListener("click", (e) => {
+    const btn = e.target instanceof Element ? e.target.closest("button") : null;
+    const se = btn ? tapSound(btn.id) : null;
+    if (se) sound.se(se);
+  });
   // ブラウザは画面に触るまで音を出さない。指で触ったときは、指を離したとき（pointerup、touchend）に音を出せるようになる
   for (const ev of ["pointerdown", "pointerup", "touchend", "keydown"]) {
     document.addEventListener(ev, () => sound.unlock(), { capture: true });

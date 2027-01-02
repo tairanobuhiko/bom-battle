@@ -33,9 +33,13 @@ describe("曲のデータ", () => {
     }
   });
 
-  it("BGM の3曲はくり返し、短い曲の3曲はくり返さない", () => {
-    expect([TUNES.lobby.loop, TUNES.match.loop, TUNES.hurry.loop]).toEqual([true, true, true]);
+  it("BGM の4曲はくり返し、短い曲の3曲はくり返さない", () => {
+    expect([TUNES.home.loop, TUNES.lobby.loop, TUNES.match.loop, TUNES.hurry.loop]).toEqual([true, true, true, true]);
     expect([TUNES.win.loop, TUNES.draw.loop, TUNES.champion.loop]).toEqual([false, false, false]);
+  });
+
+  it("ホームの曲は、待機画面の曲とは別の曲（#30）", () => {
+    expect(TUNES.home.tracks).not.toEqual(TUNES.lobby.tracks);
   });
 
   it("速い版は、試合の曲と同じ音で、テンポだけ速い", () => {

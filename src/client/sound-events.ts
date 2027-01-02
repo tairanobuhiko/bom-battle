@@ -5,9 +5,9 @@ import type { RoundResult } from "../game/types";
 import { CONFIG } from "../shared/config";
 
 /** 効果音 */
-export type Se = "bomb" | "explode" | "item" | "out" | "warn" | "wall" | "join";
+export type Se = "bomb" | "explode" | "item" | "out" | "warn" | "wall" | "join" | "tap";
 /** くり返す曲 */
-export type Bgm = "lobby" | "match" | "hurry";
+export type Bgm = "home" | "lobby" | "match" | "hurry";
 /** 結果が出たときの短い曲 */
 export type Jingle = "win" | "draw" | "champion";
 
@@ -59,7 +59,18 @@ export function joinSounds(prevConnected: number | null, nextConnected: number):
 
 /** 今の画面と試合の進み具合で、流す BGM を選ぶ。null は流さない */
 export function bgmFor(screen: string | null, phase: MatchState["phase"] | null, elapsedMs: number): Bgm | null {
+  if (screen === "top" || screen === "name") return "home";
   if (screen === "lobby") return "lobby";
   if (screen === "game" && phase === "playing") return elapsedMs >= CONFIG.ROUND_MS ? "hurry" : "match";
   return null;
+}
+
+/** 「おと オン／オフ」を出す画面。BGM が流れる画面に出す（結果画面は短い曲だけなので出さない） */
+export function soundButtonShown(screen: string): boolean {
+  return screen === "top" || screen === "name" || screen === "lobby" || screen === "game";
+}
+
+/** ボタンを押したときの音。「ばくはつ」は爆発の音があるので鳴らさない */
+export function tapSound(buttonId: string): Se | null {
+  return buttonId === "detonate" ? null : "tap";
 }

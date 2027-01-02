@@ -12,6 +12,8 @@ export const SOUND_FILES: Record<SoundName, string> = {
   warn: "se-warn.mp3",
   wall: "se-wall.mp3",
   join: "se-join.mp3",
+  tap: "se-tap.mp3",
+  home: "bgm-home.mp3",
   lobby: "bgm-lobby.mp3",
   match: "bgm-match.mp3",
   hurry: "bgm-hurry.mp3",
