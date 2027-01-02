@@ -10,6 +10,10 @@ export const CONFIG = {
    * 今は bomb が約19%、重み1のもの（ふしぎな びんも）が約6.3%、貫通とリモコンが約3.1%
    */
   ITEM_WEIGHTS: { bomb: 3, fire: 3, speed: 3, fullFire: 1, speedDown: 1, wallPass: 1, kick: 1, punch: 1, pierce: 0.5, remote: 0.5, potion: 1 },
+  /** かたい ブロックのステージで置く、こわれない壁の組の数。1組は上下左右に対称な4マス（まん中の行と列では2マスか1マス） */
+  HARD_WALL_GROUPS: 6,
+  /** ひろばのステージで、はじめから床に置いておくアイテムの数 */
+  OPEN_ITEMS: 12,
   FUSE_MS: 2500,
   /** ふしぎな びんの状態が続く時間 */
   CURSE_MS: 10_000,

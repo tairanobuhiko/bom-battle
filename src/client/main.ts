@@ -221,10 +221,15 @@ function onMessage(m: ServerMessage): void {
         for (const s of joinSounds(prevConnected, connected)) sound.se(s);
         prevConnected = connected;
       }
-      renderLobby(m, app.selfId, () => {
-        app.conn?.send({ t: "start" });
-        track("match_start");
-      });
+      renderLobby(
+        m,
+        app.selfId,
+        () => {
+          app.conn?.send({ t: "start" });
+          track("match_start");
+        },
+        (stage) => app.conn?.send({ t: "stage", stage }),
+      );
       // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときなど）、ロビーへ
       if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {
         controls?.reset();

@@ -1,7 +1,17 @@
 // 画面の文言と、表示用の小さな関数。DOM は使わない（テストから読み込むため）
+import type { StageChoice } from "../game/stages";
 import type { Curse, ItemKind, RoundResult } from "../game/types";
 import type { Rarity } from "./items-guide";
 import { CONFIG } from "../shared/config";
+
+/** 待機画面のステージの名前。小学生が読めるように、ひらがなとカタカナで書く */
+const STAGE_TEXT: Record<StageChoice, string> = {
+  normal: "いつもの",
+  hard: "かたい ブロック",
+  open: "ひろば",
+  max: "みんな さいきょう",
+  random: "おまかせ",
+};
 
 /** 待機画面のアイテムの説明。小学生が読めるように、漢字を使わず短くする。アイテムを足したら、ここに書かないと型チェックで分かる */
 const ITEM_TEXT: Record<ItemKind, string> = {
@@ -55,6 +65,8 @@ export const TEXT = {
   leaveAsk: "ほんとうに へやを ぬける？",
   leaveYes: "ぬける",
   leaveNo: "やめる",
+  stageLabel: "ステージ",
+  stages: STAGE_TEXT,
   itemsOpen: "アイテムの せつめい",
   itemsTitle: "アイテムの せつめい",
   itemBad: "とると そん",

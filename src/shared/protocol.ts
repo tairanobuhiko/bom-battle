@@ -1,5 +1,6 @@
 import type { MatchState } from "../game/match";
 import type { PublicRound } from "../game/round";
+import type { StageChoice } from "../game/stages";
 import type { Dir, RoundResult } from "../game/types";
 
 /** スマホから部屋サーバーへ */
@@ -12,6 +13,8 @@ export type ClientMessage =
   /** やられた人が、ボムを投げ込むマス */
   | { t: "throw"; x: number; y: number }
   | { t: "start" }
+  /** ホストが待機画面でステージを選ぶ。試合中は受け付けない */
+  | { t: "stage"; stage: StageChoice }
   /** 自分で部屋を抜ける。電波が弱くて切れただけのときは送らない（席を取っておく） */
   | { t: "leave" };
 
@@ -26,7 +29,7 @@ export interface LobbyMember {
 /** 部屋サーバーからスマホへ */
 export type ServerMessage =
   | { t: "welcome"; playerId: string }
-  | { t: "lobby"; code: string; hostId: string | null; members: LobbyMember[]; playing: boolean }
+  | { t: "lobby"; code: string; hostId: string | null; members: LobbyMember[]; playing: boolean; stage: StageChoice }
   | { t: "state"; round: PublicRound; scores: Record<string, number>; phase: MatchState["phase"] }
   | { t: "roundEnd"; result: RoundResult; scores: Record<string, number> }
   | { t: "matchEnd"; championId: string; scores: Record<string, number> }
