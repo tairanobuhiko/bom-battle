@@ -4,6 +4,7 @@ import { SLOT_NAMES } from "../shared/config";
 import { hudTimer, SLOT_COLORS, TEXT } from "./text";
 import { drawCurseBadge, drawItemIcon, type Pen } from "./icons";
 import { itemGuide } from "./items-guide";
+import { soundButtonShown } from "./sound-events";
 
 export type ScreenName = "top" | "name" | "lobby" | "game" | "result";
 type Lobby = Extract<ServerMessage, { t: "lobby" }>;
@@ -28,8 +29,8 @@ export function showScreen(name: ScreenName): void {
   }
   current = name;
   for (const s of ["top", "name", "lobby", "game", "result"] as const) $(`screen-${s}`).hidden = s !== name;
-  // 音のボタンは、ロビーとゲーム画面だけに出す
-  $("btn-sound").hidden = !(name === "lobby" || name === "game");
+  // 音のボタンは、BGM が流れる画面（ホーム、名前、ロビー、ゲーム）に出す
+  $("btn-sound").hidden = !soundButtonShown(name);
 }
 
 export function showMessage(text: string | null): void {

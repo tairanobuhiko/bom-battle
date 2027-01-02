@@ -66,6 +66,29 @@ const MATCH: Tune = {
 };
 
 export const TUNES: Record<Bgm | Jingle, Tune> = {
+  // ホーム画面と名前の画面の曲。待機画面の曲とは別の、はずむ曲
+  home: {
+    bpm: 116,
+    loop: true,
+    tracks: [
+      {
+        wave: "triangle",
+        gain: 0.55,
+        notes: [
+          "G5:1 D5:0.5 G5:0.5 B5:1 A5:1", "G5:0.5 A5:0.5 B5:1 D6:2", "C6:1 B5:0.5 A5:0.5 G5:1 E5:1", "F#5:1 G5:0.5 A5:0.5 D5:2",
+          "G5:1 D5:0.5 G5:0.5 B5:1 C6:1", "D6:1 E6:0.5 D6:0.5 B5:2", "C6:1 A5:0.5 B5:0.5 A5:1 F#5:1", "G5:3 -:1",
+        ].join(" "),
+      },
+      {
+        wave: "square",
+        gain: 0.2,
+        notes: [
+          "G2:2 D3:2", "G2:2 D3:2", "C3:2 G2:2", "D3:2 A2:2",
+          "G2:2 D3:2", "B2:2 D3:2", "C3:2 D3:2", "G2:2 D3:2",
+        ].join(" "),
+      },
+    ],
+  },
   lobby: {
     bpm: 100,
     loop: true,

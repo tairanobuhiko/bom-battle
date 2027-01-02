@@ -5,9 +5,10 @@ import { pickSoundFiles, SOUND_FILES } from "../../src/client/sound-files";
 describe("差し替えの音のファイル", () => {
   it("音ごとにファイルの名前が1つ決まっていて、重ならない", () => {
     expect(Object.keys(SOUND_FILES).sort()).toEqual(
-      ["bomb", "champion", "draw", "explode", "hurry", "item", "join", "lobby", "match", "out", "wall", "warn", "win"],
+      ["bomb", "champion", "draw", "explode", "home", "hurry", "item", "join", "lobby", "match", "out", "tap", "wall", "warn", "win"],
     );
-    expect(new Set(Object.values(SOUND_FILES)).size).toBe(13);
+    expect(new Set(Object.values(SOUND_FILES)).size).toBe(15);
+    expect([SOUND_FILES.tap, SOUND_FILES.home]).toEqual(["se-tap.mp3", "bgm-home.mp3"]);
   });
 
   it("置いたファイルのうち、決まった名前の mp3 だけを使い、ほかのファイルは知らせる（README.md、list.json、. で始まるファイルは除く）", () => {

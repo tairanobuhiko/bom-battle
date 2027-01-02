@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds } from "../../src/client/sound-events";
+import mainSrc from "../../src/client/main.ts?raw";
+import { bgmFor, jingleForRoundEnd, joinSounds, soundButtonShown, stateSounds, tapSound } from "../../src/client/sound-events";
 import { toPublicRound, type PublicRound } from "../../src/game/round";
 import { CONFIG } from "../../src/shared/config";
 import { fromAscii } from "../game/helpers";
@@ -122,6 +123,31 @@ describe("ロビーと BGM", () => {
     expect(bgmFor("game", "playing", CONFIG.ROUND_MS)).toBe("hurry");
     expect(bgmFor("game", "roundResult", 0)).toBeNull();
     expect(bgmFor("result", "finished", 0)).toBeNull();
-    expect(bgmFor("top", null, 0)).toBeNull();
+  });
+
+  it("ホーム画面と名前の画面では、ホームの曲を流す。待機画面に入ると待機画面の曲に変わる（#30）", () => {
+    expect(bgmFor("top", null, 0)).toBe("home");
+    expect(bgmFor("name", null, 0)).toBe("home");
+    expect(bgmFor("lobby", null, 0)).toBe("lobby");
+  });
+
+  it("「おと オン／オフ」は、ホーム、名前、待機、ゲームの画面に出す。結果画面には出さない（#30）", () => {
+    expect(["top", "name", "lobby", "game", "result"].map(soundButtonShown)).toEqual([true, true, true, true, false]);
+  });
+});
+
+describe("ボタンの音（#29）", () => {
+  it("「ばくはつ」以外のボタンでは、ボタン用の音（tap）を鳴らす", () => {
+    for (const id of ["btn-create", "btn-join", "btn-go", "btn-cancel", "btn-start", "btn-items", "btn-leave-game", "leave-yes", "btn-sound", "btn-back", ""]) {
+      expect(tapSound(id), id).toBe("tap");
+    }
+  });
+
+  it("「ばくはつ」は爆発の音があるので、ボタンの音は鳴らさない", () => {
+    expect(tapSound("detonate")).toBeNull();
+  });
+
+  it("画面では、ボタンを押したとき（click）に鳴らす。押せないボタンは click が起きないので鳴らない", () => {
+    expect(mainSrc).toMatch(/document\.addEventListener\("click"[\s\S]{0,200}closest\("button"\)[\s\S]{0,200}tapSound\(/);
   });
 });

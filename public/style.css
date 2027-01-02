@@ -46,6 +46,8 @@ button:disabled { opacity: 0.4; }
 .row-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 /* 待機画面: 人が4人いると、背の低いスマホでは下がはみ出すので、そのときだけ縦に動かせるようにする。
    中身は上下の auto の余白で真ん中に寄せる（はみ出したときに、上の部屋番号が切れないように） */
+/* 名前を入れる画面、待機画面、結果画面の背景。ホーム画面の絵に薄い黒を重ねて、字とボタンを読みやすくする */
+body:has(#screen-name:not([hidden]), #screen-lobby:not([hidden]), #screen-result:not([hidden])) { background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.55)), #0b4f55 url("/images/home-background.webp") center bottom / cover no-repeat; }
 #screen-lobby { justify-content: flex-start; gap: 12px; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
 #screen-lobby > :first-child { margin-top: auto; }
 #screen-lobby > :last-child { margin-bottom: auto; }

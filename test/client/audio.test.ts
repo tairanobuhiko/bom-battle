@@ -113,6 +113,16 @@ describe("音を鳴らす仕組み", () => {
     expect(s.parts()).toBeGreaterThan(0);
   });
 
+  it("ボタンの音（tap）と、ホームの曲（home）も作れる（#29、#30）", () => {
+    const s = setup();
+    s.audio.unlock();
+    s.audio.se("tap");
+    const afterTap = s.parts();
+    expect(afterTap).toBeGreaterThan(0);
+    s.audio.bgm("home");
+    expect(s.parts()).toBeGreaterThan(afterTap);
+  });
+
   it("BGM を頼んでから画面に触ったら、そこで BGM が始まる", () => {
     const s = setup();
     s.audio.bgm("lobby");
