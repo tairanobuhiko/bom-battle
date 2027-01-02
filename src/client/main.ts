@@ -1,4 +1,4 @@
-import type { LobbyMember, ServerMessage } from "../shared/protocol";
+import type { LobbyMember, RoomMode, ServerMessage } from "../shared/protocol";
 import { CONFIG } from "../shared/config";
 import { hasRemoteBombs } from "../game/bombs";
 import type { PublicRound } from "../game/round";
@@ -9,11 +9,12 @@ import { connectRoom, isFormerMember, roomExists, type ConnStatus } from "./net"
 import { drawRound } from "./render";
 import { installOffer, isIos } from "./install";
 import {
-  currentScreen, fillTexts, openItemGuide, readNameForm, renderHud, renderLobby, renderMatchResult, showMessage,
+  currentScreen, fillTexts, openItemGuide, readNameForm, renderHud, renderLobby, renderMatchResult, renderStoryHud, showMessage,
   showNameScreen, showOverlay, showScreen,
 } from "./screens";
 import { confettiDone, confettiFor, drawConfetti, type Piece } from "./confetti";
-import { bgmFor, jingleForRoundEnd, joinSounds, stateSounds, tapSound } from "./sound-events";
+import { bgmFor, jingleForRoundEnd, jingleForStoryEnd, joinSounds, stateSounds, tapSound } from "./sound-events";
+import { enemiesLeft, eraseStory, readCleared, recordClear, storyStageToSend } from "./story-view";
 import { championText, curseText, parseRoomPath, roundResultText, SLOT_COLORS, TEXT, throwLeftText } from "./text";
 import { curseHint } from "./curse";
 import { startAnalytics, type AnalyticsEnv } from "./analytics";
@@ -46,7 +47,7 @@ const track = startAnalytics(__GA_ID__, browserAnalyticsEnv());
 
 /** 画面の状態。Task 9 の描画と操作もここを読む */
 export const app = {
-  mode: "create" as "create" | "join",
+  mode: "create" as "create" | "join" | "story",
   selfId: null as string | null,
   lobby: null as Lobby | null,
   lastState: null as State | null,
@@ -59,6 +60,8 @@ const members = (): LobbyMember[] => app.lobby?.members ?? [];
 const names = () => Object.fromEntries(members().map((m) => [m.playerId, m.name]));
 let overlayTimer: ReturnType<typeof setTimeout> | undefined;
 let controls: ReturnType<typeof attachControls> | null = null;
+/** ストーリーの部屋を作った直後。最初の待機画面で、このスマホの記録に合わせたステージを選ぶ */
+let storyFresh = false;
 
 // ---- 音 ----
 
@@ -189,12 +192,13 @@ function toTop(message: string | null): void {
   showScreen("top");
 }
 
-function connect(code: string, create: boolean, name: string): void {
+function connect(code: string, create: boolean, name: string, mode?: RoomMode): void {
   app.conn?.close();
   history.replaceState(null, "", `/r/${code}`);
   prevRound = null;
   prevConnected = null;
-  app.conn = connectRoom({ code, create, name, onMessage, onStatus });
+  storyFresh = create && mode === "story";
+  app.conn = connectRoom({ code, create, name, mode, onMessage, onStatus });
 }
 
 function onStatus(s: ConnStatus): void {
@@ -221,26 +225,7 @@ function onMessage(m: ServerMessage): void {
         for (const s of joinSounds(prevConnected, connected)) sound.se(s);
         prevConnected = connected;
       }
-      renderLobby(
-        m,
-        app.selfId,
-        () => {
-          app.conn?.send({ t: "start" });
-          track("match_start");
-        },
-        (stage) => app.conn?.send({ t: "stage", stage }),
-        {
-          add: () => app.conn?.send({ t: "cpuAdd" }),
-          level: (slot, level) => app.conn?.send({ t: "cpuLevel", slot, level }),
-          remove: (slot) => app.conn?.send({ t: "cpuRemove", slot }),
-        },
-      );
-      // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときなど）、ロビーへ
-      if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {
-        controls?.reset();
-        void keepAwake(false);
-        showScreen("lobby");
-      }
+      showLobby(m);
       return;
     case "state":
       for (const s of stateSounds(prevRound, m.round, app.selfId)) sound.se(s);
@@ -254,7 +239,8 @@ function onMessage(m: ServerMessage): void {
         resizeBoard();
         void keepAwake(true);
       }
-      renderHud(members(), m.scores, m.round.elapsedMs);
+      if (app.lobby?.mode === "story") renderStoryHud(enemiesLeft(m.round), m.round.elapsedMs);
+      else renderHud(members(), m.scores, m.round.elapsedMs);
       return;
     case "roundEnd":
       // ラウンドの結果が出たら、指を置いたままでも止める
@@ -278,9 +264,49 @@ function onMessage(m: ServerMessage): void {
       // 1試合に1回だけ数えるため、ホストのスマホからだけ送る
       if (app.lobby?.hostId === app.selfId) track("match_end");
       return;
+    case "storyEnd":
+      // ストーリーのステージが終わった。クリアしたら、このスマホに記録する（遊んでいた人だけに届く）
+      controls?.reset();
+      sound.jingle(jingleForStoryEnd(m.cleared));
+      if (m.cleared) recordClear(localStorage, m.stage);
+      showOverlay(m.cleared ? TEXT.storyClear : TEXT.storyFail);
+      clearTimeout(overlayTimer);
+      overlayTimer = setTimeout(() => showOverlay(null), CONFIG.ROUND_RESULT_MS);
+      return;
     case "error":
       if (m.reason === "full") toTop(TEXT.full);
       return;
+  }
+}
+
+/** 待機画面を描き直す。ストーリーの部屋では、ホストのスマホが、自分の記録に合わせてステージを選ぶ */
+function showLobby(m: Lobby): void {
+  const cleared = readCleared(localStorage);
+  if (m.mode === "story" && m.hostId === app.selfId && !m.playing) {
+    const stage = storyStageToSend(m.storyStage, cleared, storyFresh);
+    storyFresh = false;
+    if (stage !== null) app.conn?.send({ t: "storyStage", stage });
+  }
+  renderLobby(
+    m,
+    app.selfId,
+    () => {
+      app.conn?.send({ t: "start" });
+      track("match_start");
+    },
+    (stage) => app.conn?.send({ t: "stage", stage }),
+    {
+      add: () => app.conn?.send({ t: "cpuAdd" }),
+      level: (slot, level) => app.conn?.send({ t: "cpuLevel", slot, level }),
+      remove: (slot) => app.conn?.send({ t: "cpuRemove", slot }),
+    },
+    { cleared, choose: (stage) => app.conn?.send({ t: "storyStage", stage }) },
+  );
+  // 試合がなくなったのにゲーム画面にいたら（参加者が全員抜けたときや、ストーリーのステージが終わったとき）、ロビーへ
+  if (currentScreen() === "name" || (currentScreen() === "game" && !m.playing)) {
+    controls?.reset();
+    void keepAwake(false);
+    showScreen("lobby");
   }
 }
 
@@ -288,13 +314,13 @@ async function onGo(): Promise<void> {
   const { code, name } = readNameForm();
   localStorage.setItem(NAME_KEY, name);
   showMessage(null);
-  if (app.mode === "create") {
+  if (app.mode === "create" || app.mode === "story") {
     const res = await fetch("/api/rooms", { method: "POST" }).catch(() => null);
     // 無料枠を使い切った日はここで失敗する
     if (!res?.ok) return showMessage(TEXT.offline);
     const { code: newCode } = (await res.json()) as { code: string };
     track("room_create");
-    return connect(newCode, true, name);
+    return connect(newCode, true, name, app.mode === "story" ? "story" : undefined);
   }
   if (!/^\d{4}$/.test(code)) return showMessage(TEXT.notFound);
   // この画面で一度入った部屋（読み込み直したときなど）は、部屋サーバーが再起動して空でも入り直せる
@@ -338,13 +364,14 @@ function setupInstall(): void {
 function init(): void {
   fillTexts();
   const saved = localStorage.getItem(NAME_KEY) ?? "";
-  const open = (mode: "create" | "join", code = "") => {
+  const open = (mode: "create" | "join" | "story", code = "") => {
     app.mode = mode;
     showMessage(null);
     showNameScreen(mode, code, saved);
   };
   $("btn-create").onclick = () => open("create");
   $("btn-join").onclick = () => open("join");
+  $("btn-story").onclick = () => open("story");
   $("btn-cancel").onclick = () => toTop(null);
   $("btn-go").onclick = () => void onGo();
   $("btn-back").onclick = () => showScreen("lobby");
@@ -358,6 +385,16 @@ function init(): void {
     app.conn = null;
     void keepAwake(false);
     toTop(null);
+  };
+  // ストーリーの記録を消す。押すと確かめる画面を出し、「けす」で、このスマホのストーリーの記録だけを消す
+  const resetDialog = $("reset-dialog");
+  $("btn-story-reset").onclick = () => (resetDialog.hidden = false);
+  $("btn-reset-no").onclick = () => (resetDialog.hidden = true);
+  $("btn-reset-yes").onclick = () => {
+    resetDialog.hidden = true;
+    eraseStory(localStorage);
+    // ボタンを描き直す。ホストなら、選んであるステージが記録より先のとき、最初のステージに戻す
+    if (app.lobby) showLobby(app.lobby);
   };
   // アイテムの説明
   $("btn-items").onclick = openItemGuide;

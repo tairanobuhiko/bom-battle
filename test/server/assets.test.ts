@@ -69,6 +69,12 @@ describe("画像と、ホーム画面に追加したときのアイコン", () =
     expect(total).toBeLessThanOrEqual(600 * 1024);
   });
 
+  it("ストーリーの地図の絵は webp で、200 KB 以下", async () => {
+    const res = await get("/images/story-map.webp");
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect((await res.arrayBuffer()).byteLength).toBeLessThanOrEqual(200 * 1024);
+  });
+
   it("元の大きな絵と、使わない闘技場の絵は、public に置かない", () => {
     const files = Object.keys(import.meta.glob("../../public/**/*.{png,webp,ico}"));
     expect(files.filter((f) => /master|1024|arena/.test(f))).toEqual([]);

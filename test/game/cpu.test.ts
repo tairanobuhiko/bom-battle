@@ -67,6 +67,19 @@ describe("CPU の動き: ボムを置く", () => {
     expect(think(s)).toMatchObject({ bomb: true, dir: "down" });
   });
 
+  it("ねらう相手を決めたときは、その相手に届くときだけボムを置く（ストーリーの敵は、ほかの敵をねらわない）", () => {
+    const s = fromAscii(["#######", "#1.2###", "#.#####", "#.#####", "#.#####", "#######"]);
+    expect(cpuInput(s, "p1", "hard", calm, newCpuMemory(), new Set(["p9"])).bomb).toBe(false);
+    expect(cpuInput(s, "p1", "hard", calm, newCpuMemory(), new Set(["p2"])).bomb).toBe(true);
+  });
+
+  it("ねらう相手を決めたときは、ほかのキャラが近くても、ねらう相手のほうへ近づく", () => {
+    // 左の4マス先に p2、右の5マス先に p3。どちらも今は爆風が届かない。壊せるブロックもアイテムもない
+    const s = fromAscii(["############", "#2...1....3#", "############"]);
+    expect(cpuInput(s, "p1", "hard", calm, newCpuMemory(), new Set(["p3"])).dir).toBe("right");
+    expect(cpuInput(s, "p1", "hard", calm, newCpuMemory(), new Set(["p2"])).dir).toBe("left");
+  });
+
   it("置けるボムを使い切っていたら、置かない", () => {
     const s = fromAscii(["#####", "#1B##", "#.###", "#.###", "#####"]);
     s.players[0].fire = 1;

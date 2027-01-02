@@ -2,11 +2,12 @@ import { DurableObject } from "cloudflare:workers";
 import { cpuInput, isCpuLevel, newCpuMemory, type CpuLevel, type CpuMemory } from "../game/cpu";
 import { createMatch, removeFromMatch, tickMatch, type MatchState } from "../game/match";
 import { mulberry32 } from "../game/rng";
-import { toPublicRound } from "../game/round";
+import { retirePlayer, toPublicRound } from "../game/round";
 import { isStageChoice, type StageChoice } from "../game/stages";
-import type { Dir, PlayerInput } from "../game/types";
+import { createStory, enemyId, isStoryStage, STORY_STAGES, tickStory, type StoryState } from "../game/story";
+import type { Dir, PlayerInput, RoundState } from "../game/types";
 import { CONFIG } from "../shared/config";
-import type { ClientMessage, LobbyMember, ServerMessage } from "../shared/protocol";
+import type { ClientMessage, LobbyMember, RoomMode, ServerMessage } from "../shared/protocol";
 import type { Env } from "./env";
 import { addCpu, canStart, cpuMember, hostOf, joinLobby, normalizeName, type CpuSeat, type Member } from "./lobby";
 
@@ -23,10 +24,16 @@ const WS_PATH = /^\/api\/rooms\/(\d{4})\/ws$/;
 const STAGE_KEY = "stage";
 /** 待機画面で入れた CPU を保存する名前 */
 const CPUS_KEY = "cpus";
+/** 部屋の種類（バトルかストーリーか）を保存する名前 */
+const MODE_KEY = "mode";
+/** ストーリーの部屋で選んだステージを保存する名前 */
+const STORY_STAGE_KEY = "storyStage";
 
 /** 部屋サーバー。部屋番号ごとに1つ動き、当たり判定と勝ち負けをすべて決める */
 export class Room extends DurableObject<Env> {
   private match: MatchState | null = null;
+  /** ストーリーの部屋で遊んでいるステージ。バトルの試合（match）と同時には動かない */
+  private story: StoryState | null = null;
   /** 試合に出ている人（切れている人も含む） */
   private participants: Member[] = [];
   private inputs: Record<string, PlayerInput> = {};
@@ -43,6 +50,11 @@ export class Room extends DurableObject<Env> {
   /** テスト用: その人の今の入力 */
   inputOf(playerId: string): PlayerInput | undefined {
     return this.inputs[playerId];
+  }
+
+  /** テスト用: 遊んでいるストーリーのステージの盤面 */
+  storyRound(): RoundState | null {
+    return this.story?.round ?? null;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -80,6 +92,8 @@ export class Room extends DurableObject<Env> {
         return this.onCpu(ws, (cpus) => cpus.map((c) => (c.slot === msg.slot ? { ...c, level: msg.level } : c)));
       case "cpuRemove":
         return this.onCpu(ws, (cpus) => cpus.filter((c) => c.slot !== msg.slot));
+      case "storyStage":
+        return this.onStoryStage(ws, msg.stage);
       case "input":
         return this.onInput(ws, msg.dir, false);
       case "bomb":
@@ -127,23 +141,28 @@ export class Room extends DurableObject<Env> {
     const connected = others.filter((s) => s.member.token !== msg.token).map((s) => s.member);
     // CPU の席も埋まっているものとして数える
     const reserved = [...this.reservedFrom(connected), ...replaced.map((s) => s.member), ...this.cpuMembers()];
+    // 部屋の種類は、誰もいない部屋に入った人（部屋を作った人か、入り直した人）が決める
+    const mode: RoomMode = others.length === 0 ? (msg.mode ?? "battle") : this.mode();
 
     const result = joinLobby(connected, reserved, {
       token: msg.token,
       name: normalizeName(msg.name),
       newPlayerId: crypto.randomUUID(),
       now: Date.now(),
-      matchRunning: this.match !== null,
+      matchRunning: this.running(),
+      max: mode === "story" ? CONFIG.STORY_MAX_PLAYERS : CONFIG.MAX_PLAYERS,
     });
     if (!result.ok) {
       this.send(ws, { t: "error", reason: "full" });
       ws.close(4001, "full");
       return;
     }
-    // 部屋を作った人が入ったとき（ほかに誰もいない）は、前にこの番号を使ったときのステージと CPU を消す
+    // 部屋を作った人が入ったとき（ほかに誰もいない）は、前にこの番号を使ったときのステージと CPU を消し、部屋の種類を決める
     if (others.length === 0) {
       this.ctx.storage.kv.delete(STAGE_KEY);
       this.ctx.storage.kv.delete(CPUS_KEY);
+      this.ctx.storage.kv.delete(STORY_STAGE_KEY);
+      this.ctx.storage.kv.put(MODE_KEY, mode);
     }
     ws.serializeAttachment({ code: att.code, member: result.member } satisfies Attachment);
     this.send(ws, { t: "welcome", playerId: result.member.playerId });
@@ -160,7 +179,7 @@ export class Room extends DurableObject<Env> {
       return;
     }
     const participantIds = new Set(this.participants.map((p) => p.playerId));
-    if (this.match && !remaining.some((s) => participantIds.has(s.member.playerId))) this.stopMatch();
+    if (this.running() && !remaining.some((s) => participantIds.has(s.member.playerId))) this.stopMatch();
     this.broadcastLobby(ws);
   }
 
@@ -174,10 +193,16 @@ export class Room extends DurableObject<Env> {
     if (!att || !me) return;
     ws.serializeAttachment({ code: att.code, member: null } satisfies Attachment);
     delete this.inputs[me.playerId];
-    if (this.match && this.participants.some((p) => p.playerId === me.playerId)) {
+    if (this.running() && this.participants.some((p) => p.playerId === me.playerId)) {
       this.participants = this.participants.filter((p) => p.playerId !== me.playerId);
-      removeFromMatch(this.match, me.playerId, this.rng);
-      if (this.participants.length < CONFIG.MIN_PLAYERS) this.stopMatch();
+      if (this.match) {
+        removeFromMatch(this.match, me.playerId, this.rng);
+        if (this.participants.length < CONFIG.MIN_PLAYERS) this.stopMatch();
+      } else if (this.story) {
+        // ストーリーは、遊んでいる人が1人でも残っていれば続ける（敵だけになったら止める）
+        retirePlayer(this.story.round, me.playerId, this.rng, this.story.phase === "playing");
+        if (!this.participants.some((p) => !p.cpu)) this.stopMatch();
+      }
     }
     try {
       ws.close(4002, "left");
@@ -192,6 +217,7 @@ export class Room extends DurableObject<Env> {
   private onStart(ws: WebSocket): void {
     const me = attachmentOf(ws)?.member;
     if (!me) return;
+    if (this.mode() === "story") return this.startStory(me);
     const joined = this.joined();
     const cpus = this.cpuMembers();
     if (!canStart(joined.map((s) => s.member), me.playerId, this.match !== null, cpus.length)) return;
@@ -211,11 +237,52 @@ export class Room extends DurableObject<Env> {
     this.broadcastLobby();
   }
 
+  /**
+   * ストーリーのステージを始める。1人でもスタートでき、ステージで決まった敵を CPU として出す。
+   * 敵は待機画面の一覧には出さない（cpuSeats には入れない）
+   */
+  private startStory(me: Member): void {
+    const joined = this.joined();
+    if (!canStart(joined.map((s) => s.member), me.playerId, this.running(), 0, 1)) return;
+    for (const s of joined) {
+      if (s.member.waiting) s.ws.serializeAttachment({ code: s.code, member: { ...s.member, waiting: false } } satisfies Attachment);
+    }
+    const stage = this.storyStage();
+    const humans = joined.map((s) => ({ ...s.member, waiting: false })).sort((a, b) => a.slot - b.slot);
+    const enemies: Member[] = STORY_STAGES[stage].enemies.map((level, i) => ({
+      playerId: enemyId(i),
+      token: "",
+      name: "",
+      slot: humans.length + i,
+      joinedAt: 0,
+      waiting: false,
+      cpu: level,
+    }));
+    this.participants = [...humans, ...enemies];
+    this.inputs = Object.fromEntries(this.participants.map((p) => [p.playerId, idleInput()]));
+    this.cpuMemory = Object.fromEntries(enemies.map((e) => [e.playerId, newCpuMemory()]));
+    this.story = createStory(
+      stage,
+      humans.map((h) => h.playerId),
+      this.rng,
+    );
+    this.timer = setInterval(() => this.tick(), CONFIG.TICK_MS);
+    this.broadcastLobby();
+  }
+
   /** ホストだけが、試合をしていない間に選べる。部屋のサーバーが眠っても消えないように、保存に書く */
   private onStage(ws: WebSocket, stage: StageChoice): void {
     const me = attachmentOf(ws)?.member;
-    if (!me || this.match || hostOf(this.joined().map((s) => s.member)) !== me.playerId) return;
+    if (!me || this.running() || this.mode() !== "battle" || hostOf(this.joined().map((s) => s.member)) !== me.playerId) return;
     this.ctx.storage.kv.put(STAGE_KEY, stage);
+    this.broadcastLobby();
+  }
+
+  /** ストーリーの部屋で、ホストだけが、試合をしていない間に選べる。保存に書く */
+  private onStoryStage(ws: WebSocket, stage: number): void {
+    const me = attachmentOf(ws)?.member;
+    if (!me || this.running() || this.mode() !== "story" || hostOf(this.joined().map((s) => s.member)) !== me.playerId) return;
+    this.ctx.storage.kv.put(STORY_STAGE_KEY, stage);
     this.broadcastLobby();
   }
 
@@ -226,7 +293,7 @@ export class Room extends DurableObject<Env> {
   private onCpu(ws: WebSocket, change: (cpus: CpuSeat[], humans: Member[]) => CpuSeat[] | null): void {
     const me = attachmentOf(ws)?.member;
     const humans = this.joined().map((s) => s.member);
-    if (!me || this.match || hostOf(humans) !== me.playerId) return;
+    if (!me || this.running() || this.mode() !== "battle" || hostOf(humans) !== me.playerId) return;
     const next = change(this.cpuSeats(), humans);
     if (!next) return;
     this.ctx.storage.kv.put(CPUS_KEY, next);
@@ -247,9 +314,25 @@ export class Room extends DurableObject<Env> {
     return this.ctx.storage.kv.get<StageChoice>(STAGE_KEY) ?? "normal";
   }
 
+  /** 部屋の種類。決まっていなければバトル */
+  private mode(): RoomMode {
+    return this.ctx.storage.kv.get<RoomMode>(MODE_KEY) ?? "battle";
+  }
+
+  /** ストーリーの部屋で選んであるステージ。選んでいなければ最初のステージ */
+  private storyStage(): number {
+    const stage = this.ctx.storage.kv.get<number>(STORY_STAGE_KEY);
+    return isStoryStage(stage) ? stage : 0;
+  }
+
+  /** バトルの試合か、ストーリーのステージが動いているか */
+  private running(): boolean {
+    return this.match !== null || this.story !== null;
+  }
+
   private onInput(ws: WebSocket, dir: Dir | null | undefined, bomb: boolean, detonate = false): void {
     const me = attachmentOf(ws)?.member;
-    if (!me || !this.match) return;
+    if (!me || !this.running()) return;
     const input = this.inputs[me.playerId];
     if (!input) return; // 待っている人の入力は使わない
     if (dir !== undefined) input.dir = dir;
@@ -259,24 +342,23 @@ export class Room extends DurableObject<Env> {
 
   private onThrow(ws: WebSocket, x: number, y: number): void {
     const me = attachmentOf(ws)?.member;
-    if (!me || !this.match) return;
+    if (!me || !this.running()) return;
     const input = this.inputs[me.playerId];
     if (input) input.throwAt = { x, y };
   }
 
   private tick(): void {
-    if (!this.match) return this.stopMatch();
-    // CPU の入力は、スマホから届く入力と同じ形で、更新のたびに作る
+    const round = this.match?.round ?? this.story?.round;
+    if (!round) return this.stopMatch();
+    // CPU の入力は、スマホから届く入力と同じ形で、更新のたびに作る。ストーリーの敵は、人だけをねらう
+    const foes = this.story ? new Set(this.story.humanIds) : undefined;
     for (const p of this.participants) {
-      if (p.cpu) this.inputs[p.playerId] = cpuInput(this.match.round, p.playerId, p.cpu, this.rng, this.cpuMemory[p.playerId]);
+      if (p.cpu) this.inputs[p.playerId] = cpuInput(round, p.playerId, p.cpu, this.rng, this.cpuMemory[p.playerId], foes);
     }
+    if (this.story) return this.tickStoryStage(this.story);
+    if (!this.match) return;
     const events = tickMatch(this.match, this.inputs, this.rng);
-    // ボム、爆発、投げ込みの操作は1回だけ使う
-    for (const input of Object.values(this.inputs)) {
-      input.bomb = false;
-      input.detonate = false;
-      input.throwAt = null;
-    }
+    this.useOnceInputs();
 
     this.sendToParticipants({
       t: "state",
@@ -294,10 +376,43 @@ export class Room extends DurableObject<Env> {
     }
   }
 
+  /**
+   * ストーリーのステージを1回進める。クリアか失敗が決まったら遊んでいる人に知らせ、結果を出し終えたら待機画面に戻す。
+   * クリアしたら、次のステージを選んだ状態にする（最後のステージのときは、そのまま）
+   */
+  private tickStoryStage(story: StoryState): void {
+    const events = tickStory(story, this.inputs, this.rng);
+    this.useOnceInputs();
+    this.sendToParticipants({
+      t: "state",
+      round: toPublicRound(story.round),
+      scores: {},
+      phase: story.phase === "playing" ? "playing" : "roundResult",
+    });
+    for (const e of events) {
+      if (e.type === "end") this.sendToParticipants({ t: "storyEnd", stage: story.stage, cleared: e.cleared });
+      if (e.type === "done") {
+        if (story.cleared) this.ctx.storage.kv.put(STORY_STAGE_KEY, Math.min(story.stage + 1, STORY_STAGES.length - 1));
+        this.stopMatch();
+        this.broadcastLobby();
+      }
+    }
+  }
+
+  /** ボム、爆発、投げ込みの操作は1回だけ使う */
+  private useOnceInputs(): void {
+    for (const input of Object.values(this.inputs)) {
+      input.bomb = false;
+      input.detonate = false;
+      input.throwAt = null;
+    }
+  }
+
   private stopMatch(): void {
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
     this.match = null;
+    this.story = null;
     this.participants = [];
     this.inputs = {};
     this.cpuMemory = {};
@@ -321,7 +436,7 @@ export class Room extends DurableObject<Env> {
 
   /** 試合に出ていて、いまは切れている人（CPU はふくめない） */
   private reservedFrom(connected: Member[]): Member[] {
-    if (!this.match) return [];
+    if (!this.running()) return [];
     const ids = new Set(connected.map((m) => m.playerId));
     return this.participants.filter((p) => !p.cpu && !ids.has(p.playerId));
   }
@@ -335,7 +450,16 @@ export class Room extends DurableObject<Env> {
       ...this.reservedFrom(connected).map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: false, waiting: false })),
       ...this.cpuMembers().map((m) => ({ playerId: m.playerId, name: m.name, slot: m.slot, connected: true, waiting: false, cpu: m.cpu })),
     ].sort((a, b) => a.slot - b.slot);
-    const msg: ServerMessage = { t: "lobby", code: joined[0].code, hostId: hostOf(connected), members, playing: this.match !== null, stage: this.stage() };
+    const msg: ServerMessage = {
+      t: "lobby",
+      code: joined[0].code,
+      hostId: hostOf(connected),
+      members,
+      playing: this.running(),
+      stage: this.stage(),
+      mode: this.mode(),
+      storyStage: this.storyStage(),
+    };
     for (const s of joined) this.send(s.ws, msg);
   }
 
@@ -380,9 +504,9 @@ function parseMessage(raw: string | ArrayBuffer): ClientMessage | null {
   const m = data as Record<string, unknown>;
   switch (m.t) {
     case "join":
-      return typeof m.token === "string" && m.token.length > 0 && m.token.length <= 64 && typeof m.name === "string"
-        ? { t: "join", token: m.token, name: m.name }
-        : null;
+      if (typeof m.token !== "string" || m.token.length === 0 || m.token.length > 64 || typeof m.name !== "string") return null;
+      if (m.mode === undefined) return { t: "join", token: m.token, name: m.name };
+      return m.mode === "battle" || m.mode === "story" ? { t: "join", token: m.token, name: m.name, mode: m.mode } : null;
     case "input":
       return DIRS.includes(m.dir as Dir | null) ? { t: "input", dir: m.dir as Dir | null } : null;
     case "bomb":
@@ -401,6 +525,8 @@ function parseMessage(raw: string | ArrayBuffer): ClientMessage | null {
       return isCoord(m.slot, CONFIG.MAX_PLAYERS) && isCpuLevel(m.level) ? { t: "cpuLevel", slot: m.slot, level: m.level as CpuLevel } : null;
     case "cpuRemove":
       return isCoord(m.slot, CONFIG.MAX_PLAYERS) ? { t: "cpuRemove", slot: m.slot } : null;
+    case "storyStage":
+      return isStoryStage(m.stage) ? { t: "storyStage", stage: m.stage } : null;
     case "leave":
       return { t: "leave" };
     default:

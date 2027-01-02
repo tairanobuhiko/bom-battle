@@ -83,11 +83,35 @@ function allOpenConnected(tiles: Tile[], w: number): boolean {
   return seen.size === tiles.filter((t) => t !== "wall").length;
 }
 
-/** ラウンドの盤面とキャラを作る。ステージを指定しないときは、いつもの */
-export function createRound(playerIds: string[], rng: () => number, stage: StageId = "normal"): RoundState {
+/** スタート地点から、壁でないマスを2歩までたどったマス。最初のボムから逃げられるように空けておく */
+function nearTiles(tiles: Tile[], w: number, starts: { x: number; y: number }[]): Set<number> {
+  const safe = new Set<number>();
+  for (const { x, y } of starts) {
+    let frontier = [y * w + x];
+    safe.add(frontier[0]);
+    for (let step = 0; step < 2; step++) {
+      const next: number[] = [];
+      for (const i of frontier) {
+        for (const n of [i - 1, i + 1, i - w, i + w]) {
+          if (tiles[n] !== undefined && tiles[n] !== "wall" && !safe.has(n)) {
+            safe.add(n);
+            next.push(n);
+          }
+        }
+      }
+      frontier = next;
+    }
+  }
+  return safe;
+}
+
+/**
+ * ラウンドの盤面とキャラを作る。ステージを指定しないときは、いつもの。
+ * starts を渡すと、キャラはその順にそこから始め（ストーリー）、まわり2歩までを空ける。渡さないときは4すみ
+ */
+export function createRound(playerIds: string[], rng: () => number, stage: StageId = "normal", starts?: { x: number; y: number }[]): RoundState {
   const w = CONFIG.BOARD_W;
   const h = CONFIG.BOARD_H;
-  const safe = safeTiles(w, h);
   const tiles: Tile[] = [];
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -96,6 +120,7 @@ export function createRound(playerIds: string[], rng: () => number, stage: Stage
       tiles.push(outer || pillar ? "wall" : "floor");
     }
   }
+  const safe = starts ? nearTiles(tiles, w, starts) : safeTiles(w, h);
   if (stage === "hard") placeHardWalls(tiles, w, h, safe, rng);
 
   const hiddenItems: Record<number, ItemKind> = {};
@@ -119,12 +144,12 @@ export function createRound(playerIds: string[], rng: () => number, stage: Stage
 
   // みんな さいきょう: はじめから、ボムの数・火力・スピードが上限
   const strong = stage === "max";
-  const starts = startPositions(w, h);
+  const at = starts ?? startPositions(w, h);
   const players: Player[] = playerIds.map((id, slot) => ({
     id,
     slot,
-    x: starts[slot].x,
-    y: starts[slot].y,
+    x: at[slot].x,
+    y: at[slot].y,
     move: null,
     alive: true,
     maxBombs: strong ? CONFIG.MAX_BOMBS : CONFIG.START_BOMBS,

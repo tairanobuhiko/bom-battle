@@ -141,3 +141,31 @@ describe("部屋を抜ける", () => {
     expect(statuses).toEqual(["open"]);
   });
 });
+
+describe("部屋の種類（ストーリーかバトルか）", () => {
+  const joinOf = (sock: FakeSocket) => JSON.parse(sock.sent[0]) as Record<string, unknown>;
+
+  it("ストーリーの部屋を作るときは、join に mode を入れる。ふつうに作るときは入れない", () => {
+    const f = fakeEnv();
+    connectRoom({ code: "1234", create: true, name: "あき", mode: "story", onMessage: () => {}, onStatus: () => {} }, f.env);
+    f.sockets[0].open();
+    expect(joinOf(f.sockets[0])).toMatchObject({ t: "join", name: "あき", mode: "story" });
+    const g = fakeEnv();
+    start(g.env, [], true);
+    g.sockets[0].open();
+    expect(joinOf(g.sockets[0])).not.toHaveProperty("mode");
+  });
+
+  it("番号で入った部屋でも、待機画面で知った種類を、つなぎ直すときの join に入れる", async () => {
+    const f = fakeEnv();
+    start(f.env, []);
+    f.sockets[0].open();
+    expect(joinOf(f.sockets[0])).not.toHaveProperty("mode");
+    f.sockets[0].recv({ t: "lobby", code: "1234", hostId: null, members: [], playing: false, stage: "normal", mode: "story", storyStage: 0 });
+    f.sockets[0].drop(1006);
+    await flush();
+    f.timers[0]();
+    f.sockets[1].open();
+    expect(joinOf(f.sockets[1])).toMatchObject({ t: "join", mode: "story" });
+  });
+});

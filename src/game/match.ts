@@ -1,8 +1,6 @@
 import { CONFIG } from "../shared/config";
-import { releaseRemoteBombs } from "./bombs";
 import { createRound } from "./board";
-import { tickRound } from "./round";
-import { scatterItems } from "./scatter";
+import { retirePlayer, tickRound } from "./round";
 import { pickStage, type StageChoice } from "./stages";
 import type { PlayerInput, RoundResult, RoundState } from "./types";
 
@@ -77,12 +75,5 @@ export function removeFromMatch(m: MatchState, playerId: string, rng: () => numb
   if (!m.playerIds.includes(playerId)) return;
   m.playerIds = m.playerIds.filter((id) => id !== playerId);
   delete m.scores[playerId];
-  const p = m.round.players.find((x) => x.id === playerId);
-  if (!p) return;
-  p.alive = false;
-  p.curse = null;
-  p.throwsLeft = 0;
-  p.aim = null;
-  releaseRemoteBombs(m.round, playerId);
-  if (m.phase === "playing") scatterItems(m.round, p, rng);
+  retirePlayer(m.round, playerId, rng, m.phase === "playing");
 }

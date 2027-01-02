@@ -1,6 +1,6 @@
 // 部屋サーバーとの接続。ブラウザの機能は NetEnv にまとめ、テストでは差し替える（DOM の型は使わない）
 import type { Dir } from "../game/types";
-import type { ClientMessage, ServerMessage } from "../shared/protocol";
+import type { ClientMessage, RoomMode, ServerMessage } from "../shared/protocol";
 import { backoffMs } from "./text";
 
 export type ConnStatus = "open" | "retrying" | "not_found" | "offline" | "replaced";
@@ -89,6 +89,8 @@ export function connectRoom(
     code: string;
     create: boolean;
     name: string;
+    /** ストーリーの部屋を作るときは "story"。番号で入るときは渡さない（待機画面で知る） */
+    mode?: RoomMode;
     onMessage: (m: ServerMessage) => void;
     onStatus: (s: ConnStatus) => void;
   },
@@ -102,6 +104,8 @@ export function connectRoom(
   let attempt = 0;
   /** 押している向き。つなぎ直したら送り直す */
   let heldDir: Dir | null = null;
+  /** 部屋の種類。待機画面で知ったら覚え、つなぎ直すときに送る（部屋サーバーが再起動して空でも、同じ種類の部屋に戻れるように） */
+  let mode = opts.mode;
 
   // 一度入れた部屋は、部屋サーバーが再起動して空になっていても、作る印つきでつなぎ直す
   const asCreator = () => opts.create || isFormerMember(opts.code, env.session);
@@ -113,13 +117,14 @@ export function connectRoom(
     ws = sock;
     sock.onopen = () => {
       failures = 0;
-      sock.send(JSON.stringify({ t: "join", token, name: opts.name } satisfies ClientMessage));
+      sock.send(JSON.stringify({ t: "join", token, name: opts.name, ...(mode ? { mode } : {}) } satisfies ClientMessage));
       if (heldDir) sock.send(JSON.stringify({ t: "input", dir: heldDir } satisfies ClientMessage));
       opts.onStatus("open");
     };
     sock.onmessage = (e) => {
       const m = JSON.parse(e.data as string) as ServerMessage;
       if (m.t === "welcome") env.session.setItem(memberKey(opts.code), "1");
+      if (m.t === "lobby") mode = m.mode;
       if (m.t === "error" && m.reason === "full") stopped = true;
       opts.onMessage(m);
     };

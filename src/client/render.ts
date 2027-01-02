@@ -1,10 +1,11 @@
 // 盤面の描画。絵の素材は使わず、Canvas の図形だけで描く。DOM の型は使わない（テストから読み込むため）
 import { ringOf } from "../game/rings";
 import type { PublicRound } from "../game/round";
+import { isEnemyId } from "../game/story";
 import { CONFIG } from "../shared/config";
 import { bombDrawPos, playerDrawPos } from "./dpad";
 import { drawBombBody, drawCurseBadge, drawItemIcon, type Pen } from "./icons";
-import { TEXT } from "./text";
+import { ENEMY_COLOR, TEXT } from "./text";
 
 const COLOR = {
   floor: "#cfe3c4",
@@ -40,7 +41,7 @@ export interface DrawOptions {
   nowMs: number;
   /** 最後の状態が届いてからの時間。動いているキャラを少し先まで描いて、なめらかに見せる */
   sinceMs: number;
-  /** playerId ごとの色（ロビーで決まった色） */
+  /** playerId ごとの色（ロビーで決まった色）。ストーリーの敵は、ここになくても敵の色で描く */
   colors: Record<string, string>;
 }
 
@@ -139,15 +140,17 @@ export function drawRound(ctx: BoardPen, round: PublicRound, o: DrawOptions): vo
   for (const p of round.players) {
     if (!p.alive) continue;
     const pos = playerDrawPos({ ...p, move: p.move && { ...p.move, progressMs: p.move.progressMs + since } });
-    drawCharacter(ctx, pos.x * t + t / 2, pos.y * t + t / 2, t, o.colors[p.id] ?? "#ffffff", p.move?.dir ?? p.facing);
+    const enemy = isEnemyId(p.id);
+    const color = o.colors[p.id] ?? (enemy ? ENEMY_COLOR : "#ffffff");
+    drawCharacter(ctx, pos.x * t + t / 2, pos.y * t + t / 2, t, color, p.move?.dir ?? p.facing, enemy);
     // ふしぎな びんの状態は、頭の上に絵を出す（全員の画面）。「じぶん」の字は、その上にずらす
     if (p.curse) drawCurseBadge(ctx, pos.x * t + t / 2, pos.y * t + t / 2 - t * 0.6, t * 0.36, p.curse.kind);
     if (p.id === o.selfId) drawSelfLabel(ctx, pos.x * t + t / 2, pos.y * t - t * (p.curse ? 0.48 : 0.1), t);
   }
 }
 
-/** 丸い体に目をつけたキャラ。目は進む向きを見る */
-function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: string, dir: string): void {
+/** 丸い体に目をつけたキャラ。目は進む向きを見る。angry なら（ストーリーの敵）、目の上に、内側が下がったまゆげを描く */
+function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: string, dir: string, angry = false): void {
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(cx, cy, t * 0.4, 0, Math.PI * 2);
@@ -167,6 +170,15 @@ function drawCharacter(ctx: BoardPen, cx: number, cy: number, t: number, color: 
     ctx.beginPath();
     ctx.arc(ex + look[0] * t * 0.04, ey + look[1] * t * 0.04, t * 0.05, 0, Math.PI * 2);
     ctx.fill();
+    if (angry) {
+      ctx.strokeStyle = "#1f2430";
+      ctx.lineWidth = Math.max(1.5, t / 12);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(ex + side * t * 0.12, ey - t * 0.15);
+      ctx.lineTo(ex - side * t * 0.08, ey - t * 0.08);
+      ctx.stroke();
+    }
   }
 }
 

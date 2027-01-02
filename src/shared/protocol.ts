@@ -4,9 +4,13 @@ import type { PublicRound } from "../game/round";
 import type { StageChoice } from "../game/stages";
 import type { Dir, RoundResult } from "../game/types";
 
+/** 部屋の種類。ふつうの対戦（battle）か、ストーリー（story） */
+export type RoomMode = "battle" | "story";
+
 /** スマホから部屋サーバーへ */
 export type ClientMessage =
-  | { t: "join"; token: string; name: string }
+  /** mode は、部屋を作る人と、入ったことのある部屋につなぎ直す人が送る。人がいる部屋では使わない */
+  | { t: "join"; token: string; name: string; mode?: RoomMode }
   | { t: "input"; dir: Dir | null }
   | { t: "bomb" }
   /** リモコンボムを爆発させる */
@@ -22,6 +26,8 @@ export type ClientMessage =
   | { t: "cpuLevel"; slot: number; level: CpuLevel }
   /** ホストが、その席の CPU をはずす */
   | { t: "cpuRemove"; slot: number }
+  /** ストーリーの部屋で、ホストが待機画面でステージを選ぶ（STORY_STAGES の添字）。試合中は受け付けない */
+  | { t: "storyStage"; stage: number }
   /** 自分で部屋を抜ける。電波が弱くて切れただけのときは送らない（席を取っておく） */
   | { t: "leave" };
 
@@ -38,8 +44,20 @@ export interface LobbyMember {
 /** 部屋サーバーからスマホへ */
 export type ServerMessage =
   | { t: "welcome"; playerId: string }
-  | { t: "lobby"; code: string; hostId: string | null; members: LobbyMember[]; playing: boolean; stage: StageChoice }
+  | {
+      t: "lobby";
+      code: string;
+      hostId: string | null;
+      members: LobbyMember[];
+      playing: boolean;
+      stage: StageChoice;
+      mode: RoomMode;
+      /** ストーリーの部屋で選んであるステージ */
+      storyStage: number;
+    }
   | { t: "state"; round: PublicRound; scores: Record<string, number>; phase: MatchState["phase"] }
   | { t: "roundEnd"; result: RoundResult; scores: Record<string, number> }
   | { t: "matchEnd"; championId: string; scores: Record<string, number> }
+  /** ストーリーのステージが終わった。遊んでいた人にだけ送る */
+  | { t: "storyEnd"; stage: number; cleared: boolean }
   | { t: "error"; reason: "full" | "bad_message" };

@@ -49,6 +49,8 @@ export const CONFIG = {
   MATCH_WINS: 3,
   MIN_PLAYERS: 2,
   MAX_PLAYERS: 4,
+  /** ストーリーの部屋に入れる人の数（1人でも遊べる） */
+  STORY_MAX_PLAYERS: 2,
   NAME_MAX: 6,
 } as const;
 

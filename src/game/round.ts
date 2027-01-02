@@ -61,6 +61,21 @@ function decide(s: RoundState): void {
   else if (s.elapsedMs >= CONFIG.DRAW_MS) s.result = { kind: "draw" };
 }
 
+/**
+ * 自分で部屋を抜けた人を、すぐにやられたことにする。リモコンボムは時間で爆発するように戻し、
+ * scatter なら、取ったアイテムを床に散らばらせる（ラウンドの途中のとき）
+ */
+export function retirePlayer(s: RoundState, playerId: string, rng: () => number, scatter: boolean): void {
+  const p = s.players.find((x) => x.id === playerId);
+  if (!p) return;
+  p.alive = false;
+  p.curse = null;
+  p.throwsLeft = 0;
+  p.aim = null;
+  releaseRemoteBombs(s, playerId);
+  if (scatter) scatterItems(s, p, rng);
+}
+
 /** 1回の更新。入力の出どころ（スマホか CPU か）は区別しない。rng は、ふしぎな びんの状態と、やられた人のアイテムを散らばらせる場所を選ぶのに使う（渡さないときは、いつも1つ目） */
 export function tickRound(s: RoundState, inputs: Record<string, PlayerInput>, rng: () => number = () => 0): void {
   if (s.result) return;

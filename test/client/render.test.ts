@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AIM, BADGE, drawRound, type BoardPen } from "../../src/client/render";
+import { ENEMY_COLOR } from "../../src/client/text";
 import { toPublicRound } from "../../src/game/round";
 import type { Bomb } from "../../src/game/types";
 import { fromAscii } from "../game/helpers";
@@ -102,3 +103,31 @@ describe("ふしぎな びんの状態のキャラ", () => {
   });
 });
 
+
+describe("ストーリーの敵", () => {
+  const drawEnemy = () => {
+    const s = fromAscii(["#####", "#1..#", "#...#", "#..2#", "#####"]);
+    s.players[1].id = "enemy-0";
+    return record((p) => drawRound(p as BoardPen, toPublicRound(s), { selfId: "p1", tilePx: T, nowMs: 0, sinceMs: 0, colors: { p1: "#e5484d" } }));
+  };
+  /** そのマスの中に引いた線の数（まゆげ） */
+  const linesIn = (calls: ReturnType<typeof drawEnemy>, tx: number, ty: number) =>
+    calls.filter((c) => {
+      if (c.name !== "moveTo" && c.name !== "lineTo") return false;
+      const [x, y] = c.args as number[];
+      return x >= tx * T && x <= (tx + 1) * T && y >= ty * T && y <= (ty + 1) * T;
+    }).length;
+
+  it("敵は、敵の色の丸い体で描く（待機画面の色の一覧にはいないため）", () => {
+    const calls = drawEnemy();
+    const body = calls.findIndex((c) => c.name === "arc" && (c.args as number[])[2] === Math.round(T * 0.4 * 10) / 10 && (c.args as number[])[0] === 3 * T + T / 2);
+    expect(body).toBeGreaterThanOrEqual(0);
+    expect(calls.slice(0, body).reverse().find((c) => c.name === "fillStyle=")?.args[0]).toBe(ENEMY_COLOR);
+  });
+
+  it("敵にだけ、こわい目つきのまゆげを描く", () => {
+    const calls = drawEnemy();
+    expect(linesIn(calls, 3, 3)).toBeGreaterThanOrEqual(4);
+    expect(linesIn(calls, 1, 1)).toBe(0);
+  });
+});
